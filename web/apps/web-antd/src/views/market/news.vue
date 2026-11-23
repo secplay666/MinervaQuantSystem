@@ -168,27 +168,30 @@ const statusColumns = [
         </Table>
       </Card>
       <Card size="small" class="mt-4">
-        <div v-for="item in items" :key="item.id" class="border-b border-dashed py-2 last:border-b-0">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="text-muted-foreground font-mono">{{ item.published_at.slice(5, 16) }}</span>
-            <Tag class="m-0">{{ item.source_name }}</Tag>
-            <Tag v-if="item.important" color="red" class="m-0">重要</Tag>
-            <Tag v-if="item.locked" color="gold" class="m-0">付费内容</Tag>
-            <Tag v-if="item.category && !['快讯', '全球快讯'].includes(item.category)" class="m-0">{{ item.category }}</Tag>
-            <Tag v-if="item.column" color="purple" class="m-0">{{ item.column }}</Tag>
-            <Tag v-for="t in item.tags" :key="t" color="blue" class="m-0">{{ t }}</Tag>
-            <span v-for="s in item.symbols" :key="s" class="text-muted-foreground">{{ s }}</span>
+        <!-- one wrapper: Card flattens its slot, which would break the keyed v-for (stale rows after a filter) -->
+        <div>
+          <div v-for="item in items" :key="item.id" class="border-b border-dashed py-2 last:border-b-0">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-muted-foreground font-mono">{{ item.published_at.slice(5, 16) }}</span>
+              <Tag class="m-0">{{ item.source_name }}</Tag>
+              <Tag v-if="item.important" color="red" class="m-0">重要</Tag>
+              <Tag v-if="item.locked" color="gold" class="m-0">付费内容</Tag>
+              <Tag v-if="item.category && !['快讯', '全球快讯'].includes(item.category)" class="m-0">{{ item.category }}</Tag>
+              <Tag v-if="item.column" color="purple" class="m-0">{{ item.column }}</Tag>
+              <Tag v-for="t in item.tags" :key="t" color="blue" class="m-0">{{ t }}</Tag>
+              <span v-for="s in item.symbols" :key="s" class="text-muted-foreground">{{ s }}</span>
+            </div>
+            <div class="mt-1 cursor-pointer leading-6" @click="toggleExpand(item.id)">
+              <span v-if="item.title" class="font-medium">{{ item.title }}</span>
+              <span v-if="item.title && item.content" class="mx-1"> </span>
+              <span v-if="item.content" :class="expanded.has(item.id) ? '' : 'line-clamp-2'" class="text-foreground/80" style="white-space: pre-line">{{ item.content }}</span>
+              <a v-if="item.url" :href="item.url" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs" @click.stop>原文</a>
+            </div>
           </div>
-          <div class="mt-1 cursor-pointer leading-6" @click="toggleExpand(item.id)">
-            <span v-if="item.title" class="font-medium">{{ item.title }}</span>
-            <span v-if="item.title && item.content" class="mx-1"> </span>
-            <span v-if="item.content" :class="expanded.has(item.id) ? '' : 'line-clamp-2'" class="text-foreground/80" style="white-space: pre-line">{{ item.content }}</span>
-            <a v-if="item.url" :href="item.url" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs" @click.stop>原文</a>
+          <Empty v-if="!loading && items.length === 0" description="没有符合条件的消息" />
+          <div v-if="nextBefore" class="mt-3 text-center">
+            <Button :loading="loadingMore" @click="loadMore">加载更早的</Button>
           </div>
-        </div>
-        <Empty v-if="!loading && items.length === 0" description="没有符合条件的消息" />
-        <div v-if="nextBefore" class="mt-3 text-center">
-          <Button :loading="loadingMore" @click="loadMore">加载更早的</Button>
         </div>
       </Card>
     </Spin>
