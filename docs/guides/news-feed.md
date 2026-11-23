@@ -73,9 +73,10 @@ systemctl --user disable --now quant-news.service    # 停用
 金十首页的快讯是页面脚本动态加载的，直接请求网页拿不到内容，所以用无头 Chromium 打开页面读取。
 
 - 浏览器装在单独的目录 `~/L1/tools/pwenv`（Playwright），不放进系统的 Python 环境；
-- 一次性安装：`deploy/install_news_browser.sh`，只装在用户目录，不改系统。PyPI 和浏览器下载默认用国内镜像；
+- 一次性安装：`deploy/install_news_browser.sh`，只装在用户目录，不改系统，十几秒装完（PyPI 用阿里云镜像，浏览器用 npmmirror）。只装无头版 Chromium（约 270 MB，在 `~/.cache/ms-playwright`）；
+- Playwright 固定在 1.62：服务器是 Ubuntu 20.04，1.63 起不再提供这个系统的浏览器，装新版会报“does not support chromium on ubuntu20.04”；
 - 读取脚本：`scripts/news_jin10.py`，每次读取页面上当前的全部快讯（几十条，早盘时段约半小时的量，所以 5 分钟抓一次）；
-- 广告和“盯盘神器”之类的推广会去掉；VIP、PLUS 快讯标成付费内容，只存能看到的标题或摘要。
+- 广告和“盯盘神器”之类的推广会去掉；VIP、PLUS 快讯标成付费内容，只存能看到的标题或摘要；金十的文章（“市场热点”等栏目）存标题、公开的导语和文章链接，VIP 文章也标成付费内容。
 
 ## 5. 页面
 

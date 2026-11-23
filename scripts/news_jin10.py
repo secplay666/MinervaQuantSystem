@@ -5,7 +5,8 @@ Runs in a separate environment with Playwright (the page renders its flash list 
 own environment needs no browser):
     ~/L1/tools/pwenv/bin/python scripts/news_jin10.py            (setup: docs/guides/news-feed.md)
 
-Only the free part is read: VIP items carry their title only and PLUS items nothing; both are marked locked.
+Only the free part is read: VIP flashes carry their title only, PLUS flashes a teaser at most, VIP articles a public
+intro; all of them are marked locked.
 Jin10's terms forbid using its content for AI training or commercial use: keep the text for this personal tool.
 """
 
@@ -18,20 +19,33 @@ import sys
 URL = "https://www.jin10.com/"
 LOCK_MARKERS = ("解锁VIP快讯", "解锁PLUS快讯", "PLUS专享快讯，解锁直达", "PLUS专享快讯")
 # textContent, not innerText: items below the fold are not laid out yet and their innerText is empty.
+# Article items (class "article") carry a headline with badges (.jin-tag: a column name such as 市场热点, or VIP),
+# a public intro, and the article link under "查看更多".
 EXTRACT = r"""() => [...document.querySelectorAll('.jin-flash-item-container')].map(c => {
   const item = c.querySelector('.jin-flash-item');
   const q = s => c.querySelector(s);
-  const text = q('.flash-text') || q('.article-content') || q('.right-article-content');
-  const title = q('.right-common-title') || q('.article-title') || q('.right-article-title');
-  return {id: c.id, cls: item ? item.className : '',
-          title: title ? title.textContent.trim() : '',
+  const text = q('.flash-text') || q('.right-content_intro') || q('.article-content') || q('.right-article-content');
+  const titleEl = q('.right-common-title') || q('.right-content_title') || q('.article-title') || q('.right-article-title');
+  let title = '', badges = [], vipBadge = false;
+  if (titleEl) {
+    const copy = titleEl.cloneNode(true);
+    const tags = [...copy.querySelectorAll('.jin-tag')];
+    badges = tags.map(b => b.textContent.trim());
+    vipBadge = tags.some(b => b.classList.contains('is-vip'));
+    tags.forEach(b => b.remove());
+    title = copy.textContent.trim();
+  }
+  return {id: c.id, cls: item ? item.className : '', title, badges, vip_badge: vipBadge,
           text: text ? text.textContent : '',
           ad: !!q('.ad-tag'),
           tags: [...c.querySelectorAll('.remark-item-title')].map(e => e.textContent.trim()),
           links: [...c.querySelectorAll('.flash-text a[href]')].map(a => a.href).slice(0, 3),
+          remarks: [...c.querySelectorAll('.flash-remark a[href]')].map(a => ({
+            href: a.href, title: (a.querySelector('.remark-item-title') || a).textContent.trim()})),
           whole: item ? item.textContent.replace(/\s+/g, ' ').trim().slice(0, 400) : ''};
 })"""
-SKIP_TAGS = ("相关链接", "盯盘神器")
+NOT_TAGS = ("相关链接", "盯盘神器", "查看更多")   # remark captions, not topics
+PROMOTIONS = ("盯盘神器",)                        # remark links that advertise Jin10's own products
 
 
 def _strip(text: str) -> str:
@@ -54,10 +68,10 @@ def parse_entries(entries: list[dict]) -> list[dict]:
         stamp = m.group(1)
         published = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[8:10]}:{stamp[10:12]}:{stamp[12:14]}"
         cls = e.get("cls") or ""
-        tier = "plus" if "is-plus" in cls else "vip" if "is-vip" in cls else None
+        tier = "plus" if "is-plus" in cls else "vip" if "is-vip" in cls or e.get("vip_badge") else None
         article = "article" in cls.split()
         title = _strip(e.get("title") or "") or None
-        text = _strip(e.get("text") or "")
+        text = re.sub(r"\s*点击查看$", "", _strip(e.get("text") or ""))
         if not (title or text) and article:
             text = _strip(e.get("whole") or "")
         t = re.match(r"^【([^】]{2,80})】\s*(.*)$", text, re.S)
@@ -67,11 +81,14 @@ def parse_entries(entries: list[dict]) -> list[dict]:
             title, text = text or None, ""
         if not (title or text):
             continue
-        tags = [g for g in (e.get("tags") or []) if g and not any(s in g for s in SKIP_TAGS)]
-        extra = {"tier": tier, "important": "is-important" in cls or None, "tags": tags or None}
+        tags = [g for g in (e.get("tags") or []) if g and not any(s in g for s in NOT_TAGS)]
+        links = list(e.get("links") or []) + [r["href"] for r in e.get("remarks") or []
+                                              if r.get("href") and not any(s in (r.get("title") or "") for s in PROMOTIONS)]
+        column = next((b for b in e.get("badges") or [] if b and b not in ("VIP", "PLUS")), None)
+        extra = {"tier": tier, "important": "is-important" in cls or None, "tags": tags or None, "column": column}
         items.append({
             "source_id": e["id"][len("flash"):], "published_at": published, "title": title,
-            "content": text or None, "locked": tier is not None, "url": (e.get("links") or [None])[0],
+            "content": text or None, "locked": tier is not None, "url": links[0] if links else None,
             "category": "文章" if article else None, "extra": {k: v for k, v in extra.items() if v},
         })
     return items

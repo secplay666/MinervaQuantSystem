@@ -176,15 +176,27 @@ def test_the_jin10_parser_keeps_free_text_marks_paid_items_and_drops_ads() -> No
         {"id": "flash20261123091650002800", "cls": "jin-flash-item flash", "title": "邮轮首航抵达香港",
          "text": "金十数据11月23日讯，……（央视新闻）", "tags": [], "links": ["https://cctv.example/x"]},
         {"id": "flash20261123090934508800", "cls": "jin-flash-item flash", "title": "", "text": "重复", "tags": []},
+        {"id": "flash20261123100845564800", "cls": "jin-flash-item article is-important", "badges": ["市场热点"],
+         "title": "罕见一周！铜铝锡接连逼仓后又集体暴跌", "text": "全球金属市场经历反常一周。点击查看", "tags": ["查看更多"],
+         "links": [], "remarks": [{"href": "https://xnews.jin10.com/details/235764", "title": "查看更多"}]},
+        {"id": "flash20261123100341969800", "cls": "jin-flash-item article is-important", "badges": ["VIP"],
+         "vip_badge": True, "title": "3500将成为黄金重要防守", "text": "黄金基本面尚未动摇。", "tags": ["盯盘神器"],
+         "remarks": [{"href": "https://www.jin10.com/app", "title": "盯盘神器"}]},
     ]
     items = _jin10().parse_entries(entries)
     assert [i["source_id"] for i in items] == ["20261123090934508800", "20261123091638198800",
-                                               "20261123091246969800", "20261123091650002800"]
-    gold, vip, plus, cruise = items
+                                               "20261123091246969800", "20261123091650002800",
+                                               "20261123100845564800", "20261123100341969800"]
+    gold, vip, plus, cruise, article, vip_article = items
     assert gold["published_at"] == "2026-11-23 09:09:34" and gold["extra"] == {"important": True, "tags": ["现货黄金"]}
     assert vip["locked"] and vip["title"] == "盛宝银行：黄金基本面并未改变" and vip["content"] is None
     assert plus["locked"] and plus["title"] == "A股温度计" and plus["content"] == "换手率回升"
     assert cruise["title"] == "邮轮首航抵达香港" and cruise["url"] == "https://cctv.example/x" and not cruise["locked"]
+    assert article["title"] == "罕见一周！铜铝锡接连逼仓后又集体暴跌" and article["content"] == "全球金属市场经历反常一周。"
+    assert article["url"] == "https://xnews.jin10.com/details/235764" and article["category"] == "文章"
+    assert article["extra"] == {"important": True, "column": "市场热点"} and not article["locked"]
+    assert vip_article["locked"] and vip_article["content"] == "黄金基本面尚未动摇。" and vip_article["url"] is None
+    assert vip_article["extra"] == {"tier": "vip", "important": True}
 
 
 def test_the_shipped_config_builds() -> None:

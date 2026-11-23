@@ -3,6 +3,8 @@ import { requestClient } from '#/api/request';
 /** 消息面 (app/news.py): collected news flashes, announcements and official sources. */
 export interface NewsItem {
   category: null | string;
+  /** the source's own column or section (Jin10 articles: 市场热点 ...) */
+  column: null | string;
   content: null | string;
   id: number;
   important: boolean;

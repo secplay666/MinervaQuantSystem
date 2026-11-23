@@ -87,7 +87,8 @@ class NewsQueries:
                         "published_at": r["published_at"], "title": r["title"], "content": r["content"],
                         "url": r["url"], "language": r["language"], "category": r["category"],
                         "locked": bool(r["locked"]), "symbols": r["symbols"].split(",") if r["symbols"] else [],
-                        "tags": extra.get("tags") or [], "important": bool(extra.get("important"))})
+                        "tags": extra.get("tags") or [], "important": bool(extra.get("important")),
+                        "column": extra.get("column")})
         last = rows[limit - 1] if len(rows) > limit else None
         return {"items": out, "next_before": f"{last['published_at']}|{last['id']}" if last else None}
 

@@ -175,6 +175,7 @@ const statusColumns = [
             <Tag v-if="item.important" color="red" class="m-0">重要</Tag>
             <Tag v-if="item.locked" color="gold" class="m-0">付费内容</Tag>
             <Tag v-if="item.category && !['快讯', '全球快讯'].includes(item.category)" class="m-0">{{ item.category }}</Tag>
+            <Tag v-if="item.column" color="purple" class="m-0">{{ item.column }}</Tag>
             <Tag v-for="t in item.tags" :key="t" color="blue" class="m-0">{{ t }}</Tag>
             <span v-for="s in item.symbols" :key="s" class="text-muted-foreground">{{ s }}</span>
           </div>
