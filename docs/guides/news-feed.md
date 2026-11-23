@@ -66,7 +66,14 @@ systemctl --user status quant-news.service
 systemctl --user disable --now quant-news.service    # 停用
 ```
 
-**开发环境**不装服务，需要时手动运行 `scripts/news_collect.sh`。这样两个目录不会同时去抓同一批网站。
+**开发环境**不装服务，需要时手动在后台运行（低优先级，和生产服务一样）：
+
+```bash
+setsid nohup nice -n 10 scripts/news_collect.sh > /tmp/news_collect_dev.out 2>&1 < /dev/null &
+pkill -TERM -f "$PWD/.venv/bin/quant-app --root $PWD news collect"    # 停止
+```
+
+生产上线以后开发环境就不要再长时间运行，免得两个目录同时去抓同一批网站。
 
 ## 4. 金十快讯的浏览器环境
 
