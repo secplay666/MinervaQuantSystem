@@ -1,0 +1,17 @@
+[Unit]
+Description=MinervaQuantSystem 消息面采集 (news flashes, announcements, official sources)
+Documentation=file://@REPO@/docs/guides/news-feed.md
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/scripts/news_collect.sh
+Restart=on-failure
+RestartSec=60
+# A few light requests a minute and a headless browser for a few seconds every 5 minutes (Jin10);
+# yield to the production services on the same host.
+Nice=10
+
+[Install]
+WantedBy=default.target

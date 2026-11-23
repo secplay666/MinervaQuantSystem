@@ -9,8 +9,8 @@
 #
 # Backed up: data/raw, manifests, reports, checkpoints, quarantine, canonical
 # (restoring it avoids an 11-minute rebuild), artifacts, the business
-# database data/app, and logs.  The SQLite databases (experiment registry,
-# business database) are copied through SQLite's online backup API, so the
+# database data/app, the news feed data/news, and logs.  The SQLite databases
+# (experiment registry, business database, news feed) are copied through SQLite's online backup API, so the
 # copy is consistent even while the API is writing.  Not backed up, because they
 # are regenerated: market.duckdb, features, staging, archive.
 # Keeps the last KEEP_DAILY snapshots plus the first snapshot of each of the
@@ -27,8 +27,8 @@ SNAPSHOTS="$DEST/snapshots"
 LOG_DIR="$REPO/logs/backup"
 KEEP_DAILY=14
 KEEP_MONTHLY=12
-SOURCES=(data/raw data/manifests data/reports data/checkpoints data/quarantine data/canonical data/app artifacts logs)
-DATABASES=(artifacts/registry.sqlite data/app/app.sqlite)
+SOURCES=(data/raw data/manifests data/reports data/checkpoints data/quarantine data/canonical data/app data/news artifacts logs)
+DATABASES=(artifacts/registry.sqlite data/app/app.sqlite data/news/news.sqlite)
 
 mkdir -p "$LOG_DIR" "$REPO/logs/daily"
 fail() { echo "backup failed: $*" >&2; exit 1; }
@@ -60,6 +60,9 @@ present=()
 for source in "${SOURCES[@]}"; do [[ -e "$source" ]] && present+=("$source"); done
 excludes=()
 for database in "${DATABASES[@]}"; do excludes+=(--exclude="/$database*"); done
+# The news collector (quant-news) runs around the clock and appends to its log every few minutes: left in,
+# the "nothing left to transfer" check below would fail whenever it wrote during the backup.
+excludes+=(--exclude="/logs/news/")
 rsync -a --relative "${link[@]}" "${excludes[@]}" "${present[@]}" "$partial/" || fail "rsync exited $?"
 # Nothing may be left to transfer: the snapshot equals the checkout right now.
 pending=$(rsync -a --relative --dry-run --itemize-changes "${excludes[@]}" "${present[@]}" "$partial/")

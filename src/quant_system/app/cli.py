@@ -321,6 +321,77 @@ def _volatility_monitor(settings, day, clock, sessions):  # type: ignore[no-unty
     return VolatilityMonitor(settings.root, config, day, states, SinaChains(get), clock, on_alert)
 
 
+def _news_feed(settings):  # type: ignore[no-untyped-def]
+    from ..news.sources import build_sources, load_config
+    from ..news.store import NewsStore
+
+    config = load_config(settings.root / "configs" / "news" / "sources.json")
+    return build_sources(config), NewsStore(settings.root / config.get("database", "data/news/news.sqlite"))
+
+
+def command_news_collect(args: argparse.Namespace) -> int:
+    """消息面: the long-running collector (systemd user service quant-news); logs to logs/news/collector.log."""
+    import logging
+    import signal
+    from logging.handlers import TimedRotatingFileHandler
+
+    from ..news.collector import Collector
+
+    settings = _settings(args, require_secret=False)
+    sources, store = _news_feed(settings)
+    log_dir = settings.root / "logs" / "news"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handler = TimedRotatingFileHandler(log_dir / "collector.log", when="midnight", backupCount=30, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[handler])
+    collector = Collector(store, sources)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: collector.stop.set())
+    print(f"news collector: {len(collector.sources)} sources, log {log_dir / 'collector.log'}", flush=True)
+    collector.run_forever()
+    return 0
+
+
+def command_news_fetch(args: argparse.Namespace) -> int:
+    from ..news.collector import Collector
+
+    settings = _settings(args, require_secret=False)
+    sources, store = _news_feed(settings)
+    unknown = set(args.sources) - {s.id for s in sources}
+    if unknown:
+        print(f"unknown sources: {sorted(unknown)}", file=sys.stderr)
+        return 2
+    chosen = [s for s in sources if s.id in args.sources] if args.sources else [s for s in sources if s.enabled]
+    collector = Collector(store, chosen)
+    failed = 0
+    for source in collector.sources:
+        outcome = collector.run_source(source)
+        if outcome.ok:
+            r = outcome.result
+            print(f"{source.id:15s} ok    {r.items:5d} items {r.new:5d} new {r.updated:4d} updated  {outcome.seconds:5.1f}s")
+        else:
+            failed += 1
+            print(f"{source.id:15s} FAIL  {outcome.error}")
+    return 1 if failed else 0
+
+
+def command_news_status(args: argparse.Namespace) -> int:
+    from .news import NewsMissing, NewsQueries
+
+    settings = _settings(args, require_secret=False)
+    try:
+        status = NewsQueries(settings.root).status()
+    except NewsMissing as exc:
+        print(exc)
+        return 1
+    print(f"{status['now']}  total {status['total']}  today {status['today']}")
+    for s in status["sources"]:
+        f = s["last_fetch"] or {}
+        last = f"{f.get('at', '-')} {'ok' if f.get('ok') else 'FAIL ' + str(f.get('error'))[:60]}" if f else "never"
+        print(f"{s['id']:15s} {s['name'][:10]:10s} items {s['items']:6d} today {s['today']:5d} 24h {s['last_24h']:5d}"
+              f"  latest {s['latest'] or '-':19s}  last fetch {last}  failures 24h {s['failures_24h']}")
+    return 0
+
+
 def command_monitor_volatility_backfill(args: argparse.Namespace) -> int:
     """The SSE volatility indices of past sessions from the stored option minute bars, for the days the live
     monitor did not record (monitor/volatility.py replay_minutes)."""
@@ -459,6 +530,13 @@ def build_parser() -> argparse.ArgumentParser:
         handler=command_monitor_volatility_backfill)
     monitor.add_parser("big-money", help="盘中大资金监测 for today's session (exits after the close)").set_defaults(
         handler=command_monitor_big_money)
+    news = sub.add_parser("news").add_subparsers(dest="news_command", required=True)
+    news.add_parser("collect", help="消息面: poll every source at its interval (long-running, quant-news)").set_defaults(
+        handler=command_news_collect)
+    news_fetch = news.add_parser("fetch", help="fetch some sources once and store the items")
+    news_fetch.add_argument("sources", nargs="*", help="source ids (default: every enabled source)")
+    news_fetch.set_defaults(handler=command_news_fetch)
+    news.add_parser("status", help="items and last fetch of every source").set_defaults(handler=command_news_status)
     return parser
 
 
