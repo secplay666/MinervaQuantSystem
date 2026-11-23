@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from quant_system.news.collector import Collector
-from quant_system.news.model import NewsItem, beijing_time
+from quant_system.news.model import NewsItem, beijing_time, content_id, split_headline
 from quant_system.news.sources import (AkshareSource, CommandSource, RssSource, Source, SourceUnavailable,
                                        build_sources, parse_feed)
 from quant_system.news.store import NewsStore
@@ -43,6 +43,19 @@ def test_an_akshare_source_maps_columns_and_makes_stable_ids() -> None:
     assert items[0].title == "央行开展逆回购" and items[0].source == "cls"
     assert items[0].source_id == source.fetch()[0].source_id      # same content, same id
     assert items[0].source_id != items[1].source_id
+
+
+def test_a_leading_headline_becomes_the_title_or_is_dropped_when_it_repeats_it() -> None:
+    assert split_headline(None, "【俄船只遇袭】联合国机构严重关切。") == ("俄船只遇袭", "联合国机构严重关切。")
+    assert split_headline("海军舰机亮相航展", "【海军舰机亮相航展】财联社11月23日电") == ("海军舰机亮相航展", "财联社11月23日电")
+    assert split_headline("别的标题", "【小标题】正文") == ("别的标题", "【小标题】正文")
+    assert split_headline(None, "没有标题的快讯") == (None, "没有标题的快讯")
+    frame = pd.DataFrame({"内容": ["【标题甲】正文甲"], "时间": ["2026-11-23 10:16:31"]})
+    source = AkshareSource("sina", "新浪", "akshare", options={"fields": {"content": "内容", "time": "时间"}},
+                           loader=lambda **_: frame)
+    item = source.fetch()[0]
+    assert (item.title, item.content) == ("标题甲", "正文甲")
+    assert item.source_id == content_id("2026-11-23 10:16:31", None, "【标题甲】正文甲")   # the raw text's id
 
 
 def test_a_per_day_source_asks_for_each_configured_day() -> None:

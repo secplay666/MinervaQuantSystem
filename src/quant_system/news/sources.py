@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from .model import BEIJING, NewsItem, beijing_time, clean, content_id
+from .model import BEIJING, NewsItem, beijing_time, clean, content_id, split_headline
 
 REPO = Path(__file__).resolve().parents[3]
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
@@ -100,6 +100,7 @@ class AkshareSource(Source):
                 sid = content_id(when, title, content)
             if not (title or content):
                 continue
+            title, content = split_headline(title, content)   # after the id, which stays that of the raw text
             out.append(NewsItem(self.id, sid, when, title, content, url, self.language, category, False, symbols))
         return out
 

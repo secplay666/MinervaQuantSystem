@@ -54,6 +54,20 @@ def clean(text: Any) -> str | None:
     return s or None
 
 
+def split_headline(title: str | None, content: str | None) -> tuple[str | None, str | None]:
+    """Flashes often open with "【headline】": it becomes the title when there is none (新浪) and is dropped when it
+    only repeats the title (财联社)."""
+    m = re.match(r"【([^】]{2,100})】\s*", content or "")
+    if not m:
+        return title, content
+    head, rest = m.group(1).strip(), content[m.end():].strip() or None
+    if title is None:
+        return head, rest
+    if re.sub(r"\s+", "", head) == re.sub(r"\s+", "", title):
+        return title, rest
+    return title, content
+
+
 def content_id(*parts: Any) -> str:
     """A stable id from the item's content, for sources without one."""
     joined = "\x1f".join("" if p is None else str(p)[:300] for p in parts)
