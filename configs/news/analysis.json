@@ -1,0 +1,61 @@
+{
+  "description": "消息面宏观多空分析（src/quant_system/news/analysis.py）：快讯先合并成事件，再由本地大模型逐件判断类型、硬度和对各大类目标的方向。说明见 docs/guides/news-feed.md。权重、目标和说明都可以在这里调整，改了以后新判断的事件生效；改了判断规则要升 prompt_version。",
+  "database": "data/news/analysis.sqlite",
+  "prompt_version": "v1",
+  "llm": {
+    "base_url": "http://127.0.0.1:18480/v1",
+    "model": "qwen3-30b-a3b-instruct-2507-q5km",
+    "timeout": 180,
+    "parallel": 4,
+    "temperature": 0.1,
+    "max_tokens": 700
+  },
+  "sources": ["jin10", "cls", "sina", "ths", "futu", "em_global", "cctv",
+              "fed", "ecb", "boj", "boe", "bis", "bea", "eia", "cnbc", "marketwatch"],
+  "cluster": {"window_minutes": 120, "similarity": 0.6, "settle_minutes": 5, "max_text": 1500},
+  "event_types": [
+    {"id": "monetary", "name": "货币政策", "hint": "央行利率决议、量化宽松或缩表、央行官员讲话、汇率与流动性操作"},
+    {"id": "macro_data", "name": "宏观数据", "hint": "通胀、就业、增长、PMI、零售、贸易、信贷、房价等统计数据公布"},
+    {"id": "fiscal_industrial", "name": "财政与产业政策", "hint": "预算、税收、刺激计划、产业扶持或限制、房地产政策、政府投资"},
+    {"id": "trade", "name": "贸易与关税", "hint": "关税、出口管制、制裁、贸易谈判与协议"},
+    {"id": "geopolitics", "name": "地缘政治与冲突", "hint": "战争、军事行动、外交、选举与政局变动"},
+    {"id": "financial_risk", "name": "金融监管与金融风险", "hint": "银行与非银风险、债务违约、监管处罚、金融稳定"},
+    {"id": "capital_market", "name": "资本市场政策与资金", "hint": "交易制度、IPO与减持政策、印花税、平准基金与国家队、外资流向、大额资金进出"},
+    {"id": "commodities", "name": "大宗商品与能源", "hint": "OPEC、产量、库存、供应中断、能源政策"},
+    {"id": "tech_industry", "name": "科技与重大产业事件", "hint": "AI、芯片、能左右整个板块的巨头公司重大事件"},
+    {"id": "disaster", "name": "自然灾害与突发事故", "hint": "地震、极端天气、重大事故、公共卫生事件"},
+    {"id": "price_report", "name": "行情播报", "hint": "只是复述价格、指数、汇率的涨跌，没有新的事实；不计入多空"},
+    {"id": "other", "name": "其他", "hint": "以上都不是"}
+  ],
+  "targets": [
+    {"id": "a_share", "name": "A股整体", "group": "市场", "hint": "利多 = 有利于A股整体上涨"},
+    {"id": "hk_share", "name": "港股", "group": "市场", "hint": "利多 = 有利于港股整体上涨"},
+    {"id": "us_share", "name": "美股", "group": "市场", "hint": "利多 = 有利于美股整体上涨"},
+    {"id": "tech", "name": "科技成长", "group": "A股板块", "hint": "电子、计算机、通信、传媒"},
+    {"id": "finance", "name": "金融地产", "group": "A股板块", "hint": "银行、非银金融、房地产"},
+    {"id": "cyclical", "name": "周期资源", "group": "A股板块", "hint": "有色金属、煤炭、石油石化、钢铁、基础化工"},
+    {"id": "consumer", "name": "消费医药", "group": "A股板块", "hint": "食品饮料、家电、医药、美容、纺织服饰、商贸零售、社会服务、农林牧渔、轻工"},
+    {"id": "manufacturing", "name": "先进制造", "group": "A股板块", "hint": "电力设备、机械设备、汽车、国防军工"},
+    {"id": "infra", "name": "基建公用", "group": "A股板块", "hint": "建筑装饰、建筑材料、公用事业、交通运输、环保"},
+    {"id": "gold", "name": "黄金", "group": "资产", "hint": "利多 = 金价上涨"},
+    {"id": "oil", "name": "原油", "group": "资产", "hint": "利多 = 油价上涨"},
+    {"id": "usd", "name": "美元", "group": "资产", "hint": "利多 = 美元走强"},
+    {"id": "cny", "name": "人民币", "group": "资产", "hint": "利多 = 人民币对美元升值"},
+    {"id": "ust", "name": "美债", "group": "资产", "hint": "利多 = 美债价格上涨，也就是收益率下行"}
+  ],
+  "hardness": [
+    {"id": "A", "name": "已发生的事实", "hint": "已经发生、能独立核实的事实，包括不可抗力：地震、事故、停产、战事已爆发"},
+    {"id": "B", "name": "已生效的决定和数据", "hint": "已经作出并生效的决定、定期公布的统计数据：议息结果、法规生效、正式公告、CPI、非农"},
+    {"id": "C", "name": "正式计划和承诺", "hint": "正式发布但尚未兑现的计划、承诺、方向性文件"},
+    {"id": "D", "name": "有名有姓的表态", "hint": "具名人物或机构的讲话、表态、威胁、意图：某总统说要加关税、某官员表示"},
+    {"id": "E", "name": "匿名消息和传闻", "hint": "知情人士、消息人士、据报道、市场传闻"},
+    {"id": "F", "name": "观点和预测", "hint": "投行、分析师、评论员的观点、评级、预测"}
+  ],
+  "speaker_roles": ["政策制定者", "官方统计机构", "当事公司或组织", "政治人物", "卖方或投资机构", "媒体或匿名信源", "无"],
+  "weights": {
+    "strength": {"1": 1, "2": 2, "3": 4},
+    "hardness": {"A": 1.0, "B": 1.0, "C": 0.7, "D": 0.5, "E": 0.3, "F": 0.2},
+    "confidence": {"高": 1.0, "中": 0.7, "低": 0.4}
+  },
+  "session_cutoff": "15:00:00"
+}

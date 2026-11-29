@@ -10,7 +10,7 @@
 # Backed up: data/raw, manifests, reports, checkpoints, quarantine, canonical
 # (restoring it avoids an 11-minute rebuild), artifacts, the business
 # database data/app, the news feed data/news, and logs.  The SQLite databases
-# (experiment registry, business database, news feed) are copied through SQLite's online backup API, so the
+# (experiment registry, business database, news feed and its analysis) are copied through SQLite's online backup API, so the
 # copy is consistent even while the API is writing.  Not backed up, because they
 # are regenerated: market.duckdb, features, staging, archive.
 # Keeps the last KEEP_DAILY snapshots plus the first snapshot of each of the
@@ -28,7 +28,7 @@ LOG_DIR="$REPO/logs/backup"
 KEEP_DAILY=14
 KEEP_MONTHLY=12
 SOURCES=(data/raw data/manifests data/reports data/checkpoints data/quarantine data/canonical data/app data/news artifacts logs)
-DATABASES=(artifacts/registry.sqlite data/app/app.sqlite data/news/news.sqlite)
+DATABASES=(artifacts/registry.sqlite data/app/app.sqlite data/news/news.sqlite data/news/analysis.sqlite)
 
 mkdir -p "$LOG_DIR" "$REPO/logs/daily"
 fail() { echo "backup failed: $*" >&2; exit 1; }

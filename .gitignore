@@ -16,6 +16,8 @@ data/quarantine/
 data/archive/
 data/features/
 data/app/
+data/news/
+data/monitor/
 data/*.duckdb
 data/*.duckdb.wal
 data/*.duckdb.building*

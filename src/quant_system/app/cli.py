@@ -392,6 +392,56 @@ def command_news_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _news_analyzer(settings):  # type: ignore[no-untyped-def]
+    from ..news.analysis import CONFIG, Analyzer, Taxonomy
+    from ..news.events import AnalysisStore
+    from ..news.sources import load_config
+
+    taxonomy = Taxonomy.load(settings.root / CONFIG)
+    feed = load_config(settings.root / "configs" / "news" / "sources.json")
+    store = AnalysisStore(settings.root / taxonomy.config.get("database", "data/news/analysis.sqlite"))
+    return Analyzer(settings.root, taxonomy, store, settings.root / feed.get("database", "data/news/news.sqlite"))
+
+
+def command_news_analyze(args: argparse.Namespace) -> int:
+    """消息面宏观多空: the long-running analyzer (systemd user service quant-news-analyze): merges new flashes into
+    events and has the local model judge them; logs to logs/news/analyzer.log."""
+    import logging
+    import signal
+    from logging.handlers import TimedRotatingFileHandler
+
+    settings = _settings(args, require_secret=False)
+    analyzer = _news_analyzer(settings)
+    log_dir = settings.root / "logs" / "news"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handler = TimedRotatingFileHandler(log_dir / "analyzer.log", when="midnight", backupCount=30, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[handler])
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: analyzer.stop.set())
+    print(f"news analyzer: {analyzer.taxonomy.analyzer}, log {log_dir / 'analyzer.log'}", flush=True)
+    analyzer.run_forever()
+    return 0
+
+
+def command_news_analyze_once(args: argparse.Namespace) -> int:
+    """One pass: merge new flashes into events, then judge up to --limit settled events (newest first)."""
+    import logging
+
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
+    settings = _settings(args, require_secret=False)
+    analyzer = _news_analyzer(settings)
+    assigned, created = analyzer.cluster_new()
+    print(f"items {assigned} -> {created} new events", flush=True)
+    done = failed = 0
+    while done + failed < args.limit:
+        ok, bad = analyzer.analyze_pending(limit=min(40, args.limit - done - failed), since=args.since)
+        done, failed = done + ok, failed + bad
+        if ok + bad == 0:
+            break
+        print(f"analysed {done}, failed {failed}", flush=True)
+    return 0
+
+
 def command_monitor_volatility_backfill(args: argparse.Namespace) -> int:
     """The SSE volatility indices of past sessions from the stored option minute bars, for the days the live
     monitor did not record (monitor/volatility.py replay_minutes)."""
@@ -537,6 +587,12 @@ def build_parser() -> argparse.ArgumentParser:
     news_fetch.add_argument("sources", nargs="*", help="source ids (default: every enabled source)")
     news_fetch.set_defaults(handler=command_news_fetch)
     news.add_parser("status", help="items and last fetch of every source").set_defaults(handler=command_news_status)
+    news.add_parser("analyze", help="消息面宏观多空: merge flashes into events and judge them (long-running)").set_defaults(
+        handler=command_news_analyze)
+    once = news.add_parser("analyze-once", help="one pass of the analyzer (merge, then judge up to --limit events)")
+    once.add_argument("--limit", type=int, default=200)
+    once.add_argument("--since", help="only events from this Beijing time on, e.g. 2026-11-28")
+    once.set_defaults(handler=command_news_analyze_once)
     return parser
 
 
