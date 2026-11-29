@@ -18,7 +18,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import (accounts, auth, decisions, etf, events, info_lists, invitations, market, money_map, monitor, news,
+from .api import (accounts, auth, decisions, etf, events, info_lists, invitations, macro, market, money_map, monitor, news,
                   options, pm, pm_board, pm_detail, system, users)
 from .db.base import open_database
 from .etf import EtfQueries
@@ -92,7 +92,7 @@ def create_app(settings: AppSettings) -> FastAPI:
                                                                  "message": f"行情库缺少所需的数据：{exc}"}})
 
     for module in (system, auth, users, invitations, events, market, etf, money_map, info_lists, options, monitor,
-                   news, accounts, decisions, pm, pm_detail, pm_board):
+                   news, macro, accounts, decisions, pm, pm_detail, pm_board):
         app.include_router(module.router, prefix=API_PREFIX)
     if settings.mobile_dir is not None and (settings.mobile_dir / "index.html").is_file():
         # Mounted before the PC catch-all; relative asset paths and hash routes need nothing else.

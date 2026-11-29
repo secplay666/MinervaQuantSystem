@@ -10,8 +10,8 @@
 # a day (or a weekend) later.  It also runs the options step (the options page):
 # the previous session's option prices and risk indicators (its option minute
 # bars come from the evening run: on weekdays the source clears them before this
-# run), then recomputes the 恐慌指数 history.  It builds no decisions and sends
-# nothing.
+# run), then recomputes the 恐慌指数 history and refreshes the 美国流动性 panel.  It builds no decisions and
+# sends nothing.
 #
 # Output: logs/daily/<date>-catchup.log and logs/daily/catchup.tsv (one line per
 # run).  It shares the daily lock and leaves last_complete_epoch alone, so the
@@ -61,6 +61,11 @@ if [[ -x "$APP" ]]; then
   note "== volatility history"
   "$APP" --root "$REPO" monitor volatility-history >> "$LOG" 2>&1
   note "== volatility history exit $?"
+  # 美国流动性面板: the FRED series and the daily TGA published overnight (macro/us_liquidity.py, about two
+  # minutes); a failed series keeps its previous data and the page shows its date.
+  note "== us liquidity"
+  "$APP" --root "$REPO" macro us-liquidity >> "$LOG" 2>&1
+  note "== us liquidity exit $?"
 fi
 
 # A failed catch-up is caught up by the evening run; it only becomes a warning

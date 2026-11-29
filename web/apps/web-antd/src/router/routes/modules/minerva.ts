@@ -119,6 +119,12 @@ const routes: RouteRecordRaw[] = [
         meta: { authority: ['market:view'], icon: 'lucide:list-checks', title: '多空抽查' },
       },
       {
+        name: 'UsLiquidity',
+        path: '/macro/us-liquidity',
+        component: () => import('#/views/market/us-liquidity.vue'),
+        meta: { authority: ['market:view'], icon: 'lucide:droplets', title: '美国流动性' },
+      },
+      {
         name: 'Options',
         path: '/options', // ?underlying=510050&month=2026-10&contract=10009003
         component: () => import('#/views/market/options.vue'),

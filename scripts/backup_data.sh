@@ -27,7 +27,7 @@ SNAPSHOTS="$DEST/snapshots"
 LOG_DIR="$REPO/logs/backup"
 KEEP_DAILY=14
 KEEP_MONTHLY=12
-SOURCES=(data/raw data/manifests data/reports data/checkpoints data/quarantine data/canonical data/app data/news artifacts logs)
+SOURCES=(data/raw data/manifests data/reports data/checkpoints data/quarantine data/canonical data/app data/news data/macro artifacts logs)
 DATABASES=(artifacts/registry.sqlite data/app/app.sqlite data/news/news.sqlite data/news/analysis.sqlite)
 
 mkdir -p "$LOG_DIR" "$REPO/logs/daily"

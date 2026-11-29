@@ -120,6 +120,7 @@ quant-data ingest --steps bars_history
 - 同一时间只允许一个运行；以低优先级运行（nice 10、IO 空闲级）。
 - 可选：交易日 09:20 起的盘中大资金监测 `scripts/monitor_big_money.sh`（定时器 `quant-monitor`，`deploy/install_monitor_timer.sh` 安装）。每分钟查一次宽基 ETF 的行情和逐笔，写到 `data/monitor/big_money/<日期>/`，触发时记入通知中心；不取锁，收盘后退出。说明见 `docs/guides/big-money-monitor.md`。同一个进程每分钟还计算 A 股恐慌指数（300ETF、50ETF、沪深300 和中证1000 股指期权的 30 天波动率，VIX 方法），历史由早上的补采后 `quant-app monitor volatility-history` 回算，说明见 `docs/guides/volatility-index.md`。
 - 可选：消息面采集 `scripts/news_collect.sh`（用户服务 `quant-news`，`deploy/install_news_service.sh` 安装，只装在生产目录）。常驻进程，按各自的间隔轮询金十、财联社、新浪等快讯，新闻联播、上市公司公告，海外央行和媒体的 RSS，存到 `data/news/news.sqlite`；金十用单独目录里的无头浏览器读取（`deploy/install_news_browser.sh` 一次性安装）。不取锁。说明见 `docs/guides/news-feed.md`。同一服务文件还装分析进程 `quant-news-analyze`：把快讯合并成事件，由本地大模型（`quant-llm`，Qwen3-32B，两块空闲的 V100，`deploy/install_news_llm.sh` 一次性安装）判断对 14 个大类目标的多空，按交易日汇总，页面“宏观多空”“多空抽查”，说明见 `docs/guides/news-macro.md`。
+- 美国流动性面板：早上补采的最后一步 `quant-app macro us-liquidity` 从 FRED（20 个公开序列）和美国财政部每日报表取数，存到 `data/macro/us_liquidity/`；页面“看盘与仓位 → 美国流动性”显示准备金、TGA、逆回购、净流动性、SOFR 与准备金利率之差、常备回购、收益率曲线、期限溢价、金融压力和高收益债利差，各带经验状态线（`configs/macro/us_liquidity.json`）。说明见 `docs/guides/us-liquidity.md`。
 
 ```bash
 sudo loginctl enable-linger <user>          # 一次性（需要管理员）：用户未登录时定时器也运行
