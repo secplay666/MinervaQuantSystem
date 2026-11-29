@@ -107,6 +107,18 @@ const routes: RouteRecordRaw[] = [
         meta: { authority: ['market:view'], icon: 'lucide:newspaper', title: '消息面' },
       },
       {
+        name: 'NewsMacro',
+        path: '/news/macro',
+        component: () => import('#/views/market/news-macro.vue'),
+        meta: { authority: ['market:view'], icon: 'lucide:scale', title: '宏观多空' },
+      },
+      {
+        name: 'NewsQuiz',
+        path: '/news/quiz',
+        component: () => import('#/views/market/news-quiz.vue'),
+        meta: { authority: ['market:view'], icon: 'lucide:list-checks', title: '多空抽查' },
+      },
+      {
         name: 'Options',
         path: '/options', // ?underlying=510050&month=2026-10&contract=10009003
         component: () => import('#/views/market/options.vue'),

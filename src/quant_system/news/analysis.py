@@ -68,7 +68,7 @@ class Taxonomy:
                 "impacts": {"type": "array", "maxItems": 8, "items": {
                     "type": "object",
                     "properties": {"target": {"type": "string", "enum": [t["id"] for t in self.targets]},
-                                   "direction": {"type": "integer", "enum": [-1, 0, 1]},
+                                   "direction": {"type": "integer", "enum": [-1, 1]},
                                    "strength": {"type": "integer", "enum": [1, 2, 3]}},
                     "required": ["target", "direction", "strength"]}},
                 "horizon": {"type": "string", "enum": ["短期", "中长期"]},
@@ -90,7 +90,13 @@ class Taxonomy:
 1. event_type 事件类型（选一个）：
 {types}
 
-2. relevant：这件事是否可能影响上面这些市场或资产。与市场无关的社会新闻、小公司新闻、影响微弱的政治表态填 false。行情播报填 true，但不给影响。
+2. relevant：这件事是否足以影响全球或中国的大类资产（股市整体、大板块、汇率、利率、黄金、原油）。标准要严，大多数快讯都应填 false：地方项目、单个公司（除非是能带动整个板块的巨头）、人物轶事、社会新闻、常规会议和调研、没有实际损失的小灾害、一般性评论和预测。只有能明显改变市场对经济、政策、流动性、风险或商品供需看法的消息才填 true。行情播报填 true，但不给影响。
+   - 单个公司的业绩、产品、合作、回购、审批、人事，即使是知名公司也填 false；只有英伟达、苹果、台积电这类能带动全球板块的巨头的重大变化，或国家级龙头的重大事件才算。
+   - 其他国家（如日本、英国、欧洲小国、新兴市场）的央行、政局和资产，只有能明显影响美元、美债、中国或全球风险偏好时才算，不要硬把它们对应到人民币、美元等目标上。
+   - 例行的发布和操作（央行周报和资产负债表、日常公开市场操作、例行国债发行、例行听证会和会议安排、常规调研）填 false。
+   - 经济数据只看美国、中国、欧元区整体和日本央行政策；英国、澳大利亚、欧洲单个国家等的数据和调查填 false，除非大幅偏离且会明显改变全球利率或风险偏好。
+   - 地方政府的规划和项目、排名和奖项、企业的服务故障和恢复、科普和生活类内容填 false。
+   - 汇总多条新闻的整理稿（“要闻汇总”“要闻速递”）和数据日程预告，event_type 填 other，relevant 填 false，免得和原消息重复计算。
 
 3. hardness 硬度（消息本身有多可靠、可核实，看消息的形式，不看内容是否重要）：
 {hardness}
@@ -98,7 +104,7 @@ class Taxonomy:
 
 4. scheduled：这条消息的发布时间是否事先公布好（统计数据、议息会议、财报日程是 true；讲话、社交媒体发帖、突发新闻是 false）。
 
-5. speaker：消息中说话或发布的人、机构（没有就填空字符串）；speaker_role 从这些里选：{roles}。
+5. speaker：消息中说话或发布的人、机构（没有就填空字符串）；speaker_role 从这些里选：{roles}。“官方统计机构”只用于统计局、劳工统计局这类发布统计数据的机构；媒体报道的事件填“媒体或匿名信源”或“无”。
 
 6. surprise：市场是否已经预料到。有公布值和预期值时，按两者的差判断；没有时凭常识判断，判断不了填“无从判断”。
 
@@ -106,15 +112,15 @@ class Taxonomy:
 
 8. reason：一句话说明判断依据，包括传导逻辑（不超过 80 个字）。
 
-9. impacts：对下列目标的影响，只列出有明确影响的目标（最多 8 个），direction 为 1 利多、-1 利空、0 方向不明；strength 为 1 小、2 中、3 大（3 只给可能左右全球或全市场的大事件，如战争爆发、央行意外转向、重大政策转向、系统性危机）。判断的是这件事对该目标基本面或市场预期的影响，不是猜明天涨跌。同一件事对不同目标的方向可以相反。
+9. impacts：只列出直接受影响、方向明确的目标，通常 1–3 个，不要为了全面而列出间接或牵强的目标，方向说不清的不要列。direction 为 1 利多、-1 利空。strength：1 可能让相关板块或资产小幅波动；2 单条消息就可能让沪深300 波动 0.6% 以上、标普500 0.5% 以上，或让相关板块明显波动（每天通常只有少数几条）；3 可能左右全球或全市场的大事件，如战争爆发、央行意外转向、重大政策转向、系统性危机（每月只有少数几次）。拿不准是 1 还是 2 时选 1，多数相关消息的强度是 1；强度 2 一般只给国家级的政策、美国和中国的重要数据、重大冲突和巨头的重大变化。判断的是这件事对该目标基本面或市场预期的影响，不是猜明天涨跌。同一件事对不同目标的方向可以相反。
 {targets}
 
-10. horizon：影响主要是短期（几天内）还是中长期。confidence：你对整体判断的把握，高、中、低。
+10. horizon：影响主要是短期（几天内）还是中长期。confidence：高 = 传导直接、市场有共识；中 = 方向大致清楚但有不确定性；低 = 传导牵强或信息不足。
 
 规则：
 - 行情播报（只复述价格、指数、汇率的涨跌）event_type 填 price_report，impacts 留空。
 - relevant 为 false 时 impacts 留空。
-- 不要猜测动机，只根据消息本身判断。
+- 不要猜测动机，只根据消息本身判断；不要补充原文没有的信息（比如没说是谁干的，就不要猜是谁）。
 - 付费消息只有标题时，按标题判断，confidence 不要填“高”。
 
 经验参考（2008 年以来中美指数的回测，具体情况优先）：
@@ -142,6 +148,14 @@ class Taxonomy:
 示例 4
 快讯：英国首相：未经公投就将英国重新带入欧盟是不可想象的。
 输出：{{"event_type":"geopolitics","relevant":false,"hardness":"D","scheduled":false,"speaker":"英国首相","speaker_role":"政策制定者","surprise":"预期之中","topic":"英国与欧盟关系","reason":"政治表态，对全球主要市场和资产没有实际影响","impacts":[],"horizon":"中长期","confidence":"高"}}
+
+示例 5
+快讯：某省重点输变电工程开工建设，总投资超70亿元。
+输出：{{"event_type":"fiscal_industrial","relevant":false,"hardness":"A","scheduled":false,"speaker":"","speaker_role":"无","surprise":"预期之中","topic":"地方基建项目","reason":"单个地方项目，规模相对整个板块很小","impacts":[],"horizon":"中长期","confidence":"高"}}
+
+示例 6
+快讯：中国人民银行宣布，下调金融机构存款准备金率0.5个百分点，释放长期流动性约1万亿元。
+输出：{{"event_type":"monetary","relevant":true,"hardness":"B","scheduled":false,"speaker":"中国人民银行","speaker_role":"政策制定者","surprise":"部分意外","topic":"中国降准","reason":"全面降准释放流动性，利多A股和港股，金融地产直接受益，利率下行对人民币略有压力","impacts":[{{"target":"a_share","direction":1,"strength":2}},{{"target":"finance","direction":1,"strength":2}},{{"target":"hk_share","direction":1,"strength":1}},{{"target":"cny","direction":-1,"strength":1}}],"horizon":"短期","confidence":"高"}}
 """
 
     def user_prompt(self, event: dict[str, Any], source_names: dict[str, str]) -> str:
@@ -154,7 +168,7 @@ class Taxonomy:
         if title and title not in text:
             lines.append(f"标题：{title}")
         if text:
-            lines.append(f"内容：{text}")
+            lines.append(f"内容：{text[:800]}")
         return "快讯：\n" + "\n".join(lines) + "\n输出："
 
     def normalise(self, result: dict[str, Any]) -> dict[str, Any]:
@@ -164,7 +178,7 @@ class Taxonomy:
         impacts, seen = [], set()
         for i in result.get("impacts") or []:
             target = i.get("target")
-            if target in known and target not in seen:
+            if target in known and target not in seen and int(i.get("direction", 0)) != 0:
                 seen.add(target)
                 impacts.append({"target": target, "direction": int(i.get("direction", 0)),
                                 "strength": min(3, max(1, int(i.get("strength", 1))))})
@@ -201,6 +215,8 @@ class LLMClient:
                                                                        "schema": self.schema}},
             "cache_prompt": True,
         }
+        if self.settings.get("chat_template_kwargs"):   # e.g. {"enable_thinking": false} for hybrid-thinking models
+            body["chat_template_kwargs"] = self.settings["chat_template_kwargs"]
         response = self.post(self.settings["base_url"].rstrip("/") + "/chat/completions", json=body, headers=headers,
                              timeout=self.settings.get("timeout", 180))
         if response.status_code != 200:

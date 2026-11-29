@@ -1,12 +1,12 @@
 {
   "description": "消息面宏观多空分析（src/quant_system/news/analysis.py）：快讯先合并成事件，再由本地大模型逐件判断类型、硬度和对各大类目标的方向。说明见 docs/guides/news-feed.md。权重、目标和说明都可以在这里调整，改了以后新判断的事件生效；改了判断规则要升 prompt_version。",
   "database": "data/news/analysis.sqlite",
-  "prompt_version": "v1",
+  "prompt_version": "v4",
   "llm": {
     "base_url": "http://127.0.0.1:18480/v1",
     "model": "qwen3-30b-a3b-instruct-2507-q5km",
     "timeout": 180,
-    "parallel": 4,
+    "parallel": 8,
     "temperature": 0.1,
     "max_tokens": 700
   },
