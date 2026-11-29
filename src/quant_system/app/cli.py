@@ -433,8 +433,14 @@ def command_news_analyze_once(args: argparse.Namespace) -> int:
     assigned, created = analyzer.cluster_new()
     print(f"items {assigned} -> {created} new events", flush=True)
     done = failed = 0
+    from ..news.analysis import LLMUnavailable
+
     while done + failed < args.limit:
-        ok, bad = analyzer.analyze_pending(limit=min(40, args.limit - done - failed), since=args.since)
+        try:
+            ok, bad = analyzer.analyze_pending(limit=min(40, args.limit - done - failed), since=args.since)
+        except LLMUnavailable as exc:
+            print(f"model server unavailable, stopping: {exc}", file=sys.stderr)
+            return 1
         done, failed = done + ok, failed + bad
         if ok + bad == 0:
             break

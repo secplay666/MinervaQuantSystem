@@ -98,7 +98,7 @@ class MacroQueries:
         start = (datetime.now(BEIJING).replace(tzinfo=None) - timedelta(days=int(days * 1.6) + 7)).strftime(TIME_FORMAT)
         with closing(self._connect()) as con:
             rows = [dict(r) for r in con.execute(
-                "SELECT e.first_at, a.relevant, a.event_type, a.hardness, a.confidence, a.impacts FROM events e "
+                "SELECT e.id, e.first_at, a.topic, a.relevant, a.event_type, a.hardness, a.confidence, a.impacts FROM events e "
                 "JOIN analyses a ON a.event_id = e.id AND a.analyzer = ? AND a.ok = 1 WHERE e.first_at >= ?",
                 (t.analyzer, start))]
             counts = con.execute(

@@ -97,10 +97,14 @@ class Taxonomy:
    - 经济数据只看美国、中国、欧元区整体和日本央行政策；英国、澳大利亚、欧洲单个国家等的数据和调查填 false，除非大幅偏离且会明显改变全球利率或风险偏好。
    - 地方政府的规划和项目、排名和奖项、企业的服务故障和恢复、科普和生活类内容填 false。
    - 汇总多条新闻的整理稿（“要闻汇总”“要闻速递”）和数据日程预告，event_type 填 other，relevant 填 false，免得和原消息重复计算。
+   - 持续冲突中的例行打击、表态、零星袭击（俄乌、以哈、也门、伊朗国内局势等）填 false；只有冲突明显升级才填 true：新的国家卷入、战争爆发或停火、能源设施或重要航道受到实质破坏。
+   - 机构、分析师、评论员的观点、预测、评级和研报（硬度 F）填 false；政策制定者的讲话不属于 F。
+   - 资金流向和持仓（南向北向资金、ETF申赎和持仓、期货持仓和库存日报）、例行的国债和金融债发行与标售，填 false 或按行情播报处理。
+   - 描述市场已经发生的涨跌（如“指数跌入熊市”“板块大涨”），即使附带原因，也按行情播报处理。
 
 3. hardness 硬度（消息本身有多可靠、可核实，看消息的形式，不看内容是否重要）：
 {hardness}
-同一条消息里既有事实又有表态时，按它最主要的新信息定级。
+同一条消息里既有事实又有表态时，按它最主要的新信息定级。监管部门、交易所发布并生效的通知和规则调整属于 B；媒体报道中依据“市场人士”“知情人士”的内容属于 E。
 
 4. scheduled：这条消息的发布时间是否事先公布好（统计数据、议息会议、财报日程是 true；讲话、社交媒体发帖、突发新闻是 false）。
 
@@ -126,7 +130,8 @@ class Taxonomy:
 经验参考（2008 年以来中美指数的回测，具体情况优先）：
 - 美国 CPI 高于预期（市场担心通胀时）：美债、黄金、美股利空，A 股下一个交易日偏空，强度 2；低于预期相反。
 - 非农、ISM 高于预期：美债利空、原油利多、黄金利空、美股小幅利多，A 股基本不受影响。
-- 美联储决议符合预期时本身中性，看声明措辞；意外转鸽利多股市（强度 3）。
+- 美联储决议符合预期时本身中性，看声明措辞；意外转鸽利多股市（强度 3）。美联储偏鹰：美元利多、美债利空。
+- 欧洲央行、日本央行偏鹰（加息预期升温）：欧元、日元走强，对应美元利空；对美债略偏空。
 - 中国官方 PMI 高于预期：A 股（大盘、金融地产）小幅利多，原油、铜利多；PPI 高于预期近年对科技成长利空；中国 CPI、出口、GDP 偏离预期对指数没有稳定方向，强度 1。
 - 地缘冲突升级：主要是原油利多、黄金利多，对股指平均影响接近零，除非直接涉及大国或能源供应。
 - 关税和贸易战的决定、大规模刺激、金融危机：强度 3。
@@ -172,8 +177,8 @@ class Taxonomy:
         return "快讯：\n" + "\n".join(lines) + "\n输出："
 
     def normalise(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Enforce the rules the grammar cannot: no impacts for price reports and irrelevant events, one entry per
-        target, known values only."""
+        """Enforce the rules the grammar cannot: no impacts for price reports, irrelevant events and opinions
+        (hardness F), one signed entry per target, known values only."""
         known = {t["id"] for t in self.targets}
         impacts, seen = [], set()
         for i in result.get("impacts") or []:
@@ -182,14 +187,21 @@ class Taxonomy:
                 seen.add(target)
                 impacts.append({"target": target, "direction": int(i.get("direction", 0)),
                                 "strength": min(3, max(1, int(i.get("strength", 1))))})
-        if result.get("event_type") == "price_report" or not result.get("relevant"):
+        relevant = bool(result.get("relevant"))
+        if result.get("hardness") == "F":   # opinions and forecasts are shown, never counted
+            relevant = False
+        if result.get("event_type") == "price_report" or not relevant:
             impacts = []
-        return {**result, "impacts": impacts, "topic": (result.get("topic") or "").strip()[:24],
+        return {**result, "relevant": relevant, "impacts": impacts, "topic": (result.get("topic") or "").strip()[:24],
                 "speaker": (result.get("speaker") or "").strip()[:60], "reason": (result.get("reason") or "").strip()}
 
 
 class LLMError(RuntimeError):
     pass
+
+
+class LLMUnavailable(LLMError):
+    """The model server cannot be reached (not started, restarting): the event is left pending, not failed."""
 
 
 class LLMClient:
@@ -217,8 +229,13 @@ class LLMClient:
         }
         if self.settings.get("chat_template_kwargs"):   # e.g. {"enable_thinking": false} for hybrid-thinking models
             body["chat_template_kwargs"] = self.settings["chat_template_kwargs"]
-        response = self.post(self.settings["base_url"].rstrip("/") + "/chat/completions", json=body, headers=headers,
-                             timeout=self.settings.get("timeout", 180))
+        try:
+            response = self.post(self.settings["base_url"].rstrip("/") + "/chat/completions", json=body,
+                                 headers=headers, timeout=self.settings.get("timeout", 180))
+        except requests.exceptions.ConnectionError as exc:
+            raise LLMUnavailable(f"model server unreachable: {exc}") from exc
+        if response.status_code == 503:   # llama-server answers 503 while it loads the model
+            raise LLMUnavailable("model server loading")
         if response.status_code != 200:
             raise LLMError(f"HTTP {response.status_code}: {response.text[:200]}")
         raw = response.json()["choices"][0]["message"]["content"]
@@ -269,13 +286,18 @@ class Analyzer:
             a, n = self.store.cluster(items, c["window_minutes"], c["similarity"], c["max_text"])
             total_assigned, total_created = total_assigned + a, total_created + n
 
-    def analyze_event(self, event: dict[str, Any]) -> bool:
+    def analyze_event(self, event: dict[str, Any]) -> bool | None:
+        """True when judged, False when the model failed on it (kept as failed, retried daily), None when the model
+        server is unavailable (left pending)."""
         started = time.monotonic()
         try:
             result, raw = self.client.complete(self._system, self.taxonomy.user_prompt(event, self.names))
             result = self.taxonomy.normalise(result)
             self.store.save_analysis(event["id"], self.taxonomy.analyzer, result, raw, time.monotonic() - started, None)
             return True
+        except LLMUnavailable as exc:
+            log.warning("event %s: %s", event["id"], exc)
+            return None
         except Exception as exc:  # noqa: BLE001 - one bad event must not stop the rest
             log.warning("event %s: %s: %s", event["id"], type(exc).__name__, exc)
             self.store.save_analysis(event["id"], self.taxonomy.analyzer, None, None, time.monotonic() - started,
@@ -290,7 +312,9 @@ class Analyzer:
             return 0, 0
         with ThreadPoolExecutor(max_workers=self.taxonomy.config["llm"].get("parallel", 4)) as pool:
             results = list(pool.map(self.analyze_event, events))
-        return sum(results), len(results) - sum(results)
+        if any(r is None for r in results):
+            raise LLMUnavailable("model server unavailable")
+        return sum(1 for r in results if r), sum(1 for r in results if r is False)
 
     def run_forever(self, interval: float = 60.0) -> None:
         log.info("news analyzer started: %s", self.taxonomy.analyzer)
@@ -310,6 +334,8 @@ class Analyzer:
                 if self.clock().date() != retried:   # once a day, failed events get another try
                     retried = self.clock().date()
                     log.info("retrying %d failed analyses", self.store.delete_failed(self.taxonomy.analyzer))
+            except LLMUnavailable as exc:
+                log.warning("waiting for the model server: %s", exc)
             except Exception:  # noqa: BLE001
                 log.exception("analyzer pass failed")
             self.stop.wait(interval)
@@ -363,11 +389,14 @@ def event_weight(analysis: dict[str, Any], weights: dict[str, Any]) -> float:
 
 
 def daily_scores(rows: list[dict[str, Any]], taxonomy: Taxonomy, sessions: set[date] | None) -> dict[str, Any]:
-    """rows: events joined with their analysis (first_at, hardness, confidence, impacts JSON, relevant,
-    event_type).  Returns {session: {target: {score, bull, bear, events}}}."""
+    """rows: events joined with their analysis (id, first_at, topic, hardness, confidence, impacts JSON, relevant,
+    event_type).  Returns {session: {target: {score, bull, bear, events, topics}}}.
+
+    A story told in many flashes (a conflict, a CEO saga) counts once per session and target: within a topic the
+    strongest bullish and the strongest bearish weight are kept, so thirty follow-ups do not weigh thirty times."""
     weights = taxonomy.config["weights"]
     cutoff = taxonomy.config.get("session_cutoff", "15:00:00")
-    out: dict[str, dict[str, dict[str, float]]] = {}
+    best: dict[tuple[str, str, str], list[float]] = {}        # (day, target, topic) -> [bull, bear, events]
     for r in rows:
         if not r.get("relevant") or r.get("event_type") == "price_report":
             continue
@@ -375,15 +404,25 @@ def daily_scores(rows: list[dict[str, Any]], taxonomy: Taxonomy, sessions: set[d
         if base <= 0:
             continue
         day = session_of(datetime.strptime(r["first_at"][:19], TIME_FORMAT), sessions, cutoff).isoformat()
+        topic = "".join((r.get("topic") or "").split()) or f"#{r.get('id', id(r))}"
         impacts = json.loads(r["impacts"]) if isinstance(r.get("impacts"), str) else (r.get("impacts") or [])
         for i in impacts:
             if not i.get("direction"):
                 continue
             w = base * weights["strength"].get(str(i.get("strength")), 1)
-            cell = out.setdefault(day, {}).setdefault(i["target"], {"score": 0.0, "bull": 0.0, "bear": 0.0, "events": 0})
-            cell["score"] += w * i["direction"]
-            cell["bull" if i["direction"] > 0 else "bear"] += w
-            cell["events"] += 1
+            slot = best.setdefault((day, i["target"], topic), [0.0, 0.0, 0])
+            k = 0 if i["direction"] > 0 else 1
+            slot[k] = max(slot[k], w)
+            slot[2] += 1
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    for (day, target, _), (bull, bear, n) in best.items():
+        cell = out.setdefault(day, {}).setdefault(target, {"score": 0.0, "bull": 0.0, "bear": 0.0, "events": 0,
+                                                            "topics": 0})
+        cell["bull"] += bull
+        cell["bear"] += bear
+        cell["score"] += bull - bear
+        cell["events"] += n
+        cell["topics"] += 1
     for day in out.values():
         for cell in day.values():
             for k in ("score", "bull", "bear"):

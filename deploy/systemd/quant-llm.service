@@ -1,0 +1,18 @@
+[Unit]
+Description=Local LLM for the 消息面 analysis (llama.cpp server on GPUs @GPUS@, 127.0.0.1:@PORT@)
+Documentation=file://@REPO@/docs/guides/news-feed.md
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=CUDA_VISIBLE_DEVICES=@GPUS@
+WorkingDirectory=@BIN@
+# 8 parallel slots of 6144 tokens, 8-bit KV cache; only localhost.  The GPUs are shared with other people's
+# services on this host: use idle cards only (install_news_llm.sh checks), stop this unit to free them.
+ExecStart=@BIN@/llama-server -m @MODEL@ -a @ALIAS@ --host 127.0.0.1 --port @PORT@ -ngl 99 -c 49152 -np 8 -fa on -ctk q8_0 -ctv q8_0 -t 8
+Restart=on-failure
+RestartSec=30
+Nice=5
+
+[Install]
+WantedBy=default.target

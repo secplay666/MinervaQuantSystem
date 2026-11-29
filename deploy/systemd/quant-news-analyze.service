@@ -1,0 +1,16 @@
+[Unit]
+Description=MinervaQuantSystem 消息面宏观多空分析 (local model judges the merged flashes)
+Documentation=file://@REPO@/docs/guides/news-feed.md
+After=network-online.target quant-llm.service
+Wants=quant-llm.service
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/scripts/news_analyze.sh
+Restart=on-failure
+RestartSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target

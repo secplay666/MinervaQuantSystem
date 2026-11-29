@@ -119,6 +119,7 @@ export interface MacroCell {
   bull: number;
   events: number;
   score: number;
+  topics: number;
 }
 export interface MacroDaily {
   analysed: number;

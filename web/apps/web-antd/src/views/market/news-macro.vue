@@ -74,7 +74,7 @@ function cellTitle(session: string, target: string): string {
   const c = cell(session, target);
   const name = `${targetName.value[target] ?? target} · ${session}`;
   if (!c) return `${name}：没有计入的事件`;
-  return `${name}：净分 ${fmt(c.score)}（利多 ${c.bull.toFixed(1)}，利空 ${c.bear.toFixed(1)}，${c.events} 件事）。点击查看事件`;
+  return `${name}：净分 ${fmt(c.score)}（利多 ${c.bull.toFixed(1)}，利空 ${c.bear.toFixed(1)}；${c.topics} 个话题、${c.events} 件事，同一话题只计最强的一件）。点击查看事件`;
 }
 function pick(session: null | string, target: null | string) {
   if (selSession.value === session && selTarget.value === target) {

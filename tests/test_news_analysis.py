@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from quant_system.news.analysis import (Analyzer, LLMClient, LLMError, Taxonomy, daily_scores, is_session,
-                                        previous_session, session_of)
+from quant_system.news.analysis import (Analyzer, LLMClient, LLMError, LLMUnavailable, Taxonomy, daily_scores,
+                                        is_session, previous_session, session_of)
 from quant_system.news.events import AnalysisStore, Item, grams, normalise, overlap
 from quant_system.news.model import NewsItem
 from quant_system.news.store import NewsStore
@@ -68,6 +68,8 @@ def test_the_output_contract_is_enforced() -> None:
     assert out["topic"] == "OPEC"
     assert t.normalise({"event_type": "price_report", "relevant": True, "impacts": impacts})["impacts"] == []
     assert t.normalise({"event_type": "trade", "relevant": False, "impacts": impacts})["impacts"] == []
+    opinion = t.normalise({"event_type": "commodities", "relevant": True, "hardness": "F", "impacts": impacts})
+    assert opinion["relevant"] is False and opinion["impacts"] == []
 
 
 def test_the_prompt_carries_the_event() -> None:
@@ -149,6 +151,26 @@ def test_the_analyzer_merges_waits_for_settling_and_retries_failures(tmp_path: P
     assert analyzer.analyze_pending() == (1, 0)
 
 
+def test_an_unreachable_model_server_leaves_events_pending(tmp_path: Path) -> None:
+    import requests
+
+    def down(*_, **__):
+        raise requests.exceptions.ConnectionError("refused")
+
+    t = taxonomy()
+    analyzer = Analyzer(ROOT, t, AnalysisStore(tmp_path / "a.sqlite"), _feed(tmp_path),
+                        client=LLMClient(t.config["llm"], t.schema(), post=down),
+                        clock=lambda: datetime(2026, 11, 24, 12, 0, 0))
+    analyzer.cluster_new()
+    with pytest.raises(LLMUnavailable):
+        analyzer.analyze_pending()
+    with sqlite3.connect(tmp_path / "a.sqlite") as con:
+        assert con.execute("SELECT count(*) FROM analyses").fetchone()[0] == 0     # nothing recorded as failed
+    loading = LLMClient(t.config["llm"], t.schema(), post=lambda *a, **k: FakeResponse(503, "Loading model"))
+    with pytest.raises(LLMUnavailable):
+        loading.complete("s", "u")
+
+
 def test_sessions_and_scores() -> None:
     sessions = {date(2026, 11, 27), date(2026, 11, 30), date(2026, 12, 1)}
     assert session_of(datetime(2026, 11, 27, 14, 59), sessions) == date(2026, 11, 27)
@@ -171,9 +193,15 @@ def test_sessions_and_scores() -> None:
     ]
     scores = daily_scores(rows, t, sessions)
     a = scores["2026-11-27"]["a_share"]
-    assert a == {"score": round(2 - 0.3 * 0.7, 2), "bull": 2.0, "bear": 0.21, "events": 2}
+    assert a == {"score": round(2 - 0.3 * 0.7, 2), "bull": 2.0, "bear": 0.21, "events": 2, "topics": 2}
     assert scores["2026-11-27"]["gold"]["score"] == round(0.3 * 0.7 * 4, 2)
     assert "2026-11-30" not in scores
+    # thirty follow-ups of one story count once: the strongest of the topic
+    saga = [{"id": k, "first_at": "2026-11-27 10:00:00", "topic": "霍尔木兹 局势", "relevant": 1, "event_type": "geopolitics",
+             "hardness": "A", "confidence": "高", "impacts": [{"target": "oil", "direction": 1, "strength": 2 if k else 3}]}
+            for k in range(30)]
+    oil = daily_scores(saga + [{**saga[1], "id": 99, "topic": "OPEC"}], t, sessions)["2026-11-27"]["oil"]
+    assert oil == {"score": 4.0 + 2.0, "bull": 6.0, "bear": 0.0, "events": 31, "topics": 2}
 
 
 def _root_with_analysis(tmp_path: Path) -> Path:
