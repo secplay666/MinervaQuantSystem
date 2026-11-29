@@ -66,11 +66,13 @@ async function load() {
   }
 }
 
-type Line = { id: string; name?: string; scale?: number; type?: 'bar' | 'line' };
+type Line = { id: string; name?: string; on?: string; scale?: number; type?: 'bar' | 'line' };
 function seriesOf(line: Line, index: number, digits: number) {
   const s = data.value?.series[line.id];
   const k = line.scale ?? 1;
-  const points = (s?.points ?? []).map(([d, v]) => [d, v * k]);
+  // ``on``: keep only the dates of another series (a daily series drawn with weekly ones), so the tooltip lists all
+  const days = line.on ? new Set((data.value?.series[line.on]?.points ?? []).map(([d]) => d)) : null;
+  const points = (s?.points ?? []).filter(([d]) => !days || days.has(d)).map(([d, v]) => [d, v * k]);
   const name = line.name ?? s?.name ?? line.id;
   if (line.type === 'bar') {
     return { barMaxWidth: 6, color: color(index), data: points, name, type: 'bar' as const };
@@ -83,7 +85,7 @@ function seriesOf(line: Line, index: number, digits: number) {
 }
 function marks(lines: { label: string; y: number }[]) {
   return {
-    data: lines.map((m) => ({ label: { color: muted.value, formatter: m.label, position: 'insideStartTop' }, yAxis: m.y })),
+    data: lines.map((m) => ({ label: { color: muted.value, formatter: m.label, position: 'insideStartTop', show: !!m.label }, yAxis: m.y })),
     lineStyle: { color: muted.value, type: 'dashed', width: 1 }, silent: true, symbol: 'none',
   };
 }
@@ -118,8 +120,8 @@ function draw() {
   if (!data.value) return;
   const [bs, net, corridor, spread, srf, tga, curve, stress, hy] = renders;
   bs!(option([{ id: 'WALCL', name: '总资产' }, { id: 'WRESBAL', name: '银行准备金' }, { id: 'WTREGEN', name: 'TGA' },
-              { id: 'RRPONTSYD', name: '逆回购', scale: 0.001 }], '万亿美元', 2,
-             { marks: [{ label: '准备金关注线 3 万亿', y: 3 }] }));
+              { id: 'RRPONTSYD', name: '逆回购', on: 'WALCL', scale: 0.001 }], '万亿美元', 2,
+             { marks: [{ label: '', y: 3 }] }));
   net!(option([{ id: 'NET_LIQUIDITY', name: '净流动性' }], '万亿美元', 2));
   const c = option([{ id: 'SOFR' }, { id: 'IORB', name: '准备金利率' }, { id: 'EFFR', name: '联邦基金' }, { id: 'RRPONTSYAWARD', name: '逆回购利率' }], '%', 2,
                    { series: corridorBand() });
@@ -136,7 +138,7 @@ function draw() {
 }
 
 const charts = [
-  { ref: bsRef, title: '美联储资产负债表', note: '准备金 + TGA + 逆回购是负债端的三个大项；后两个增加时，准备金就会减少' },
+  { ref: bsRef, title: '美联储资产负债表', note: '准备金、TGA、逆回购是负债端的三个大项，后两个增加时准备金就会减少（周三数据；虚线是准备金 3 万亿关注线）' },
   { ref: netRef, title: '净流动性', note: '总资产 − TGA − 逆回购（周三数据），粗看美元流动性的方向' },
   { ref: corridorRef, title: '利率走廊', note: '灰色带是联邦基金目标区间；SOFR 高出准备金利率说明回购市场缺钱' },
   { ref: spreadRef, title: 'SOFR − 准备金利率', note: '大于 0 偏紧，月末季末常有短暂跳升；持续高于 10 基点值得警惕' },
@@ -195,7 +197,8 @@ onMounted(load);
           <Col v-for="c in charts" :key="c.title" :xs="24" :xl="12">
             <Card size="small" :title="c.title">
               <div class="text-muted-foreground mb-1 text-xs">{{ c.note }}</div>
-              <EchartsUI :ref="c.ref" height="280px" />
+              <!-- a function ref: a ref object inside v-for would be filled with an array -->
+              <EchartsUI :ref="(el: any) => c.ref && (c.ref.value = el)" height="280px" />
             </Card>
           </Col>
         </Row>
