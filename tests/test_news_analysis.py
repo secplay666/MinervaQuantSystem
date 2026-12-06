@@ -6,13 +6,15 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from quant_system.news.analysis import (Analyzer, LLMClient, LLMError, LLMUnavailable, Taxonomy, daily_scores,
-                                        is_session, previous_session, session_of)
+from quant_system.news.analysis import (Analyzer, LLMClient, LLMError, LLMUnavailable, Taxonomy, closed_day_scores,
+                                        daily_scores, is_session, part_of, previous_session, session_of,
+                                        session_parts)
 from quant_system.news.events import AnalysisStore, Item, grams, normalise, overlap
 from quant_system.news.model import NewsItem
 from quant_system.news.store import NewsStore
@@ -204,6 +206,29 @@ def test_sessions_and_scores() -> None:
     assert oil == {"score": 4.0 + 2.0, "bull": 6.0, "bear": 0.0, "events": 31, "topics": 2}
 
 
+def test_weekends_on_their_own_and_the_parts_of_a_session() -> None:
+    sessions = {date(2026, 11, 27), date(2026, 11, 30), date(2026, 12, 1)}
+    assert part_of(datetime(2026, 11, 27, 14, 0), sessions) == (date(2026, 11, 27), "day")
+    assert part_of(datetime(2026, 11, 27, 21, 30), sessions) == (date(2026, 11, 30), "after")   # Friday's 非农
+    assert part_of(datetime(2026, 11, 29, 22, 0), sessions) == (date(2026, 11, 30), "closed")
+    assert part_of(datetime(2026, 11, 30, 16, 0), sessions) == (date(2026, 12, 1), "after")
+    t = taxonomy()
+
+    def row(at: str, topic: str, target: str, direction: int, strength: int) -> dict:
+        return {"first_at": at, "topic": topic, "relevant": 1, "event_type": "geopolitics", "hardness": "A",
+                "confidence": "高", "impacts": [{"target": target, "direction": direction, "strength": strength}]}
+
+    rows = [row("2026-11-27 21:30:00", "非农", "a_share", -1, 1), row("2026-11-28 09:00:00", "冲突", "gold", 1, 3),
+            row("2026-11-29 22:00:00", "冲突", "gold", 1, 1), row("2026-11-30 09:30:00", "数据", "a_share", 1, 2)]
+    closed = closed_day_scores(rows, t, sessions)
+    assert sorted(closed) == ["2026-11-28", "2026-11-29"]
+    assert closed["2026-11-28"]["gold"]["score"] == 4.0 and closed["2026-11-29"]["gold"]["score"] == 1.0
+    monday = daily_scores(rows, t, sessions)["2026-11-30"]
+    assert monday["gold"]["score"] == 4.0 and monday["a_share"]["score"] == 1.0      # the weekend counts on Monday
+    assert session_parts(rows, t, sessions)["2026-11-30"] == {"a_share": {"after": -1.0, "day": 2.0},
+                                                              "gold": {"closed": 4.0}}
+
+
 def _root_with_analysis(tmp_path: Path) -> Path:
     root = tmp_path / "root"
     (root / "configs" / "news").mkdir(parents=True)
@@ -221,9 +246,11 @@ def _root_with_analysis(tmp_path: Path) -> Path:
     return root
 
 
-def test_the_queries_and_reviews(tmp_path: Path) -> None:
+def test_the_queries_and_reviews(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from quant_system.app import news_macro
     from quant_system.app.news_macro import MacroMissing, MacroQueries
 
+    monkeypatch.setattr(news_macro, "beijing_now", lambda: datetime(2026, 11, 24, 12, 0))
     queries = MacroQueries(_root_with_analysis(tmp_path))
     daily = queries.daily(10)
     assert daily["sessions"] == ["2026-11-24"] and daily["scores"]["2026-11-24"]["a_share"]["events"] == 3
@@ -247,9 +274,49 @@ def test_the_queries_and_reviews(tmp_path: Path) -> None:
         queries.save_review(99, "alice", "agree", None, None)
 
 
-def test_the_macro_endpoints(tmp_path: Path) -> None:
+def test_the_heatmap_columns_follow_the_calendar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from quant_system.app import news_macro
+
+    root = tmp_path / "root"
+    (root / "configs" / "news").mkdir(parents=True)
+    shutil.copy(ROOT / "configs" / "news" / "analysis.json", root / "configs" / "news" / "analysis.json")
+    t = taxonomy()
+    store = AnalysisStore(root / "data" / "news" / "analysis.sqlite")
+    events = [("2026-11-20 10:00:00", "旧消息", "a_share", 1, 3),    # before the heatmap's start
+              ("2026-11-27 10:00:00", "降准", "a_share", 1, 2), ("2026-11-27 20:00:00", "非农", "a_share", -1, 1),
+              ("2026-11-28 09:00:00", "冲突", "gold", 1, 3), ("2026-11-29 22:00:00", "冲突", "gold", 1, 1),
+              ("2026-11-30 09:30:00", "数据", "a_share", 1, 1)]
+    with closing(store.connect()) as con, con:
+        for i, (at, topic, *_) in enumerate(events, 1):
+            con.execute("INSERT INTO events (id, first_at, last_at, text, language, sources, n_items, locked, created_at, "
+                        "updated_at) VALUES (?, ?, ?, ?, 'zh', 'jin10', 1, 0, ?, ?)", (i, at, at, topic, at, at))
+    for i, (_, topic, target, direction, strength) in enumerate(events, 1):
+        store.save_analysis(i, t.analyzer, {"relevant": True, "event_type": "geopolitics", "hardness": "A",
+                                            "confidence": "高", "topic": topic,
+                                            "impacts": [{"target": target, "direction": direction, "strength": strength}]},
+                            "{}", 1.0, None)
+    monkeypatch.setattr(news_macro, "beijing_now", lambda: datetime(2026, 11, 30, 12, 0))
+    queries = news_macro.MacroQueries(root)                       # no trading calendar here: weekdays
+    daily = queries.daily(10)
+    assert daily["columns"] == [{"day": "2026-11-27", "session": True},
+                                {"day": "2026-11-28", "session": False, "counts_for": "2026-11-30"},
+                                {"day": "2026-11-29", "session": False, "counts_for": "2026-11-30"},
+                                {"day": "2026-11-30", "session": True}]
+    assert daily["sessions"] == ["2026-11-27", "2026-11-30"]
+    assert daily["shades"] == t.config["heatmap"]["shades"] and daily["since"] == "2026-11-24"
+    assert daily["scores"]["2026-11-27"]["a_share"]["score"] == 2.0              # the 11-20 event is left out
+    assert daily["scores"]["2026-11-28"]["gold"]["score"] == 4.0 and daily["scores"]["2026-11-29"]["gold"]["score"] == 1.0
+    assert daily["scores"]["2026-11-30"]["gold"]["score"] == 4.0                 # one topic over the weekend: once
+    assert daily["parts"]["2026-11-30"] == {"a_share": {"after": -1.0, "day": 1.0}, "gold": {"closed": 4.0}}
+    assert [e["id"] for e in queries.events(session="2026-11-28")["items"]] == [4]
+    assert [e["id"] for e in queries.events(session="2026-11-30")["items"]] == [6, 5, 4, 3]
+
+
+def test_the_macro_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
+
+    from quant_system.app import news_macro
 
     from quant_system.app.db import open_database
     from quant_system.app.main import create_app
@@ -257,6 +324,7 @@ def test_the_macro_endpoints(tmp_path: Path) -> None:
     from test_api import add_user, auth, login
     from test_decision import make_root
 
+    monkeypatch.setattr(news_macro, "beijing_now", lambda: datetime(2026, 11, 24, 12, 0))
     root = make_root(tmp_path / "plain")
     settings = AppSettings(root=root, db_path=root / "data" / "app" / "app.sqlite", secret_key="s" * 48)
     client = TestClient(create_app(settings))

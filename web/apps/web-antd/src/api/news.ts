@@ -121,14 +121,26 @@ export interface MacroCell {
   score: number;
   topics: number;
 }
+/** A heatmap column: a session, or a day without one (weekend, holiday) whose events also count for ``counts_for``. */
+export interface MacroColumn {
+  counts_for?: string;
+  day: string;
+  session: boolean;
+}
+/** Parts of a session's window: after the previous close, on the closed days in between, the day itself. */
+export type MacroPart = 'after' | 'closed' | 'day';
 export interface MacroDaily {
   analysed: number;
   analyzer: string;
+  columns: MacroColumn[];
   counted: number;
   events: number;
   latest_analysis: null | string;
+  parts: Record<string, Record<string, Partial<Record<MacroPart, number>>>>;
   scores: Record<string, Record<string, MacroCell>>;
   sessions: string[];
+  shades: number[];
+  since: null | string;
   targets: MacroTarget[];
 }
 export interface MacroEventQuery {

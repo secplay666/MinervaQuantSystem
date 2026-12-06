@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { MacroCell, MacroDaily, MacroEvent, MacroEventDetail, MacroMeta } from '#/api';
+import type { MacroCell, MacroColumn, MacroDaily, MacroEvent, MacroEventDetail, MacroMeta, MacroPart } from '#/api';
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -42,26 +42,22 @@ const groups = computed(() => {
   return out;
 });
 
-/** Steps of |score|: tertiles of the non-zero cells shown, so the shades follow the data in view. */
-const steps = computed(() => {
-  const values: number[] = [];
-  for (const s of daily.value?.sessions ?? []) {
-    for (const cell of Object.values(daily.value?.scores[s] ?? {})) if (cell.score !== 0) values.push(Math.abs(cell.score));
-  }
-  values.sort((a, b) => a - b);
-  if (values.length < 3) return [0.5, 2, 5];
-  const q = (p: number) => values[Math.min(values.length - 1, Math.floor(p * values.length))] ?? 0;
-  return [Math.max(0.3, q(0.2)), Math.max(0.6, q(0.55)), Math.max(1, q(0.85))];
-});
+/** Fixed |score| bounds of the shades (config heatmap.shades): a cell's shade depends on its own score only. */
+const shades = computed(() => daily.value?.shades ?? [15, 45]);
+const columns = computed<MacroColumn[]>(() => daily.value?.columns ?? (daily.value?.sessions ?? []).map((day) => ({ day, session: true })));
+const columnOf = computed(() => Object.fromEntries(columns.value.map((c) => [c.day, c])));
+const WEEKDAYS = '日一二三四五六';
+const weekday = (day: string) => WEEKDAYS[new Date(`${day}T00:00:00`).getDay()] ?? '';
+const PART_NAMES: Record<MacroPart, string> = { after: '上一交易日收盘后', closed: '休市日', day: '当天 15:00 前' };
 
-function cell(session: string, target: string): MacroCell | undefined {
-  return daily.value?.scores[session]?.[target];
+function cell(day: string, target: string): MacroCell | undefined {
+  return daily.value?.scores[day]?.[target];
 }
 /** 0 neutral, ±1..3 shades; the sign is also printed in the cell, so colour is never the only channel. */
 function level(score: number | undefined): number {
   if (!score) return 0;
   const a = Math.abs(score);
-  const [, s2 = 2, s3 = 5] = steps.value;
+  const [s2 = 15, s3 = 45] = shades.value;
   const lv = a >= s3 ? 3 : a >= s2 ? 2 : 1;
   return score > 0 ? lv : -lv;
 }
@@ -70,11 +66,23 @@ function fmt(score: number | undefined): string {
   if (score === 0) return '0';
   return `${score > 0 ? '+' : '−'}${Math.abs(score).toFixed(1)}`;
 }
-function cellTitle(session: string, target: string): string {
-  const c = cell(session, target);
-  const name = `${targetName.value[target] ?? target} · ${session}`;
-  if (!c) return `${name}：没有计入的事件`;
-  return `${name}：净分 ${fmt(c.score)}（利多 ${c.bull.toFixed(1)}，利空 ${c.bear.toFixed(1)}；${c.topics} 个话题、${c.events} 件事，同一话题只计最强的一件）。点击查看事件`;
+function dayLabel(day: string): string {
+  const col = columnOf.value[day];
+  return col && !col.session ? `${day}（周${weekday(day)}，休市）` : `${day}（周${weekday(day)}）`;
+}
+function cellTitle(day: string, target: string): string {
+  const c = cell(day, target);
+  const col = columnOf.value[day];
+  const name = `${targetName.value[target] ?? target} · ${dayLabel(day)}`;
+  const closedNote = col && !col.session ? `休市日单独显示当天 0–24 点的消息，这些消息也计入 ${col.counts_for ?? '下一个交易日'}。` : '';
+  if (!c) return `${name}：没有计入的事件。${closedNote}`;
+  let text = `${name}：净分 ${fmt(c.score)}（利多 ${c.bull.toFixed(1)}，利空 ${c.bear.toFixed(1)}；${c.topics} 个话题、${c.events} 件事，同一话题只计最强的一件）。`;
+  const parts = col?.session ? daily.value?.parts?.[day]?.[target] : undefined;
+  if (parts && Object.keys(parts).length > 1) {
+    const list = (['after', 'closed', 'day'] as MacroPart[]).filter((p) => parts[p] !== undefined).map((p) => `${PART_NAMES[p]} ${fmt(parts[p])}`);
+    text += `其中 ${list.join('，')}（同一话题在每段里各计一次，分段相加可能和合计不同）。`;
+  }
+  return `${text}${closedNote}点击查看事件`;
 }
 function pick(session: null | string, target: null | string) {
   if (selSession.value === session && selTarget.value === target) {
@@ -170,7 +178,7 @@ const strengthDots = (n: number) => '●'.repeat(n) + '○'.repeat(3 - n);
 </script>
 
 <template>
-  <Page title="宏观多空" description="本地大模型逐条判断消息对各大类资产的影响，按 A 股交易日汇总（15:00 以后的算到下一个交易日）。净分 = 方向 × 强度 × 硬度 × 把握，只作参考">
+  <Page title="宏观多空" description="本地大模型逐条判断消息对各大类资产的影响，按 A 股交易日汇总（15:00 以后的算到下一个交易日）；周末和节假日另外单独成列。净分 = 方向 × 强度 × 硬度 × 把握，只作参考">
     <template #extra>
       <span class="text-muted-foreground mr-3 text-sm">{{ updatedText }}</span>
       <RadioGroup v-model:value="days" size="small">
@@ -191,32 +199,35 @@ const strengthDots = (n: number) => '●'.repeat(n) + '○'.repeat(3 - n);
             <span v-for="lv in [1, 2, 3]" :key="lv" class="swatch" :class="`lv${lv}`"></span>
             <span>利多</span>
           </span>
-          <span class="text-muted-foreground">深浅按 |净分|：&lt; {{ steps[1]?.toFixed(1) }} / {{ steps[1]?.toFixed(1) }}–{{ steps[2]?.toFixed(1) }} / ≥ {{ steps[2]?.toFixed(1) }}</span>
+          <span class="text-muted-foreground">深浅按 |净分|（固定档位）：&lt; {{ shades[0] }} / {{ shades[0] }}–{{ shades[1] }} / ≥ {{ shades[1] }}</span>
+          <span class="text-muted-foreground"><span class="closed-key">虚线框</span>= 休市日，单独显示当天的消息，这些消息也计入之后的第一个交易日</span>
           <Tag v-if="selSession || selTarget" class="cursor-pointer" @click="pick(null, null)">清除选择</Tag>
         </div>
-        <div v-if="daily.sessions.length === 0"><Empty description="还没有计入的事件" /></div>
+        <div v-if="columns.length === 0"><Empty description="还没有计入的事件" /></div>
         <div v-else class="overflow-x-auto">
           <table class="heat">
             <thead>
               <tr>
                 <th class="name"></th>
-                <th v-for="s in daily.sessions" :key="s" class="day">
-                  <button type="button" class="day-btn" :class="{ on: selSession === s && !selTarget }" @click="pick(s, null)">{{ s.slice(5) }}</button>
+                <th v-for="c in columns" :key="c.day" class="day" :class="{ closed: !c.session }">
+                  <button type="button" class="day-btn" :class="{ on: selSession === c.day && !selTarget }" :title="dayLabel(c.day)" @click="pick(c.day, null)">
+                    {{ c.day.slice(5) }}<br /><span class="wd">{{ weekday(c.day) }}{{ c.session ? '' : ' 休' }}</span>
+                  </button>
                 </th>
               </tr>
             </thead>
             <tbody>
               <template v-for="g in groups" :key="g.name">
-                <tr><td :colspan="daily.sessions.length + 1" class="group">{{ g.name }}</td></tr>
+                <tr><td :colspan="columns.length + 1" class="group">{{ g.name }}</td></tr>
                 <tr v-for="t in g.targets" :key="t.id">
                   <th class="name">
                     <button type="button" class="day-btn" :class="{ on: selTarget === t.id && !selSession }" @click="pick(null, t.id)">{{ t.name }}</button>
                   </th>
-                  <td v-for="s in daily.sessions" :key="s">
-                    <Tooltip :title="cellTitle(s, t.id)" :mouse-enter-delay="0.15">
-                      <button type="button" class="cell" :class="[`lv${level(cell(s, t.id)?.score)}`, { on: selSession === s && selTarget === t.id, empty: !cell(s, t.id) }]"
-                              :aria-label="cellTitle(s, t.id)" @click="pick(s, t.id)">
-                        {{ cell(s, t.id) ? fmt(cell(s, t.id)?.score) : '·' }}
+                  <td v-for="c in columns" :key="c.day">
+                    <Tooltip :title="cellTitle(c.day, t.id)" :mouse-enter-delay="0.15">
+                      <button type="button" class="cell" :class="[`lv${level(cell(c.day, t.id)?.score)}`, { on: selSession === c.day && selTarget === t.id, empty: !cell(c.day, t.id), closed: !c.session }]"
+                              :aria-label="cellTitle(c.day, t.id)" @click="pick(c.day, t.id)">
+                        {{ cell(c.day, t.id) ? fmt(cell(c.day, t.id)?.score) : '·' }}
                       </button>
                     </Tooltip>
                   </td>
@@ -227,7 +238,7 @@ const strengthDots = (n: number) => '●'.repeat(n) + '○'.repeat(3 - n);
         </div>
       </Card>
 
-      <Card size="small" class="mt-4" :title="`事件：${selSession ?? '全部交易日'} · ${selTarget ? targetName[selTarget] : '全部目标'}`">
+      <Card size="small" class="mt-4" :title="`事件：${selSession ? dayLabel(selSession) : '全部交易日'} · ${selTarget ? targetName[selTarget] : '全部目标'}`">
         <div class="mb-3 flex flex-wrap items-center gap-3">
           <Select v-model:value="eventType" allow-clear placeholder="事件类型" size="small" style="width: 160px"
                   :options="(meta?.event_types ?? []).map((t) => ({ label: t.name, value: t.id }))" />
@@ -323,6 +334,16 @@ const strengthDots = (n: number) => '●'.repeat(n) + '○'.repeat(3 - n);
 .day-btn.on {
   outline: 2px solid hsl(var(--primary));
 }
+.day-btn {
+  line-height: 1.25;
+}
+.day-btn .wd {
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+.heat th.day.closed .day-btn {
+  color: hsl(var(--muted-foreground));
+}
 .cell {
   width: 52px;
   height: 24px;
@@ -333,6 +354,18 @@ const strengthDots = (n: number) => '●'.repeat(n) + '○'.repeat(3 - n);
 }
 .cell.empty {
   color: hsl(var(--muted-foreground));
+}
+/* a day without a session: narrower, with a dashed frame (not colour alone) */
+.cell.closed {
+  width: 44px;
+  border: 1px dashed hsl(var(--muted-foreground) / 0.6);
+}
+.closed-key {
+  display: inline-block;
+  padding: 0 4px;
+  margin-right: 2px;
+  border: 1px dashed hsl(var(--muted-foreground) / 0.6);
+  border-radius: 3px;
 }
 .cell.on,
 .cell:focus-visible {

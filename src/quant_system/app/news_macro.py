@@ -13,7 +13,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from ..news.analysis import CONFIG, Taxonomy, daily_scores, open_dates, previous_session
+from ..news.analysis import (CONFIG, Taxonomy, closed_day_scores, daily_scores, is_session, open_dates,
+                             previous_session, session_of, session_parts)
 from ..news.events import TIME_FORMAT, AnalysisStore
 from ..news.model import BEIJING, now_text
 
@@ -24,6 +25,11 @@ ANSWER_FIELDS = ("event_type", "relevant", "hardness", "scheduled", "surprise", 
 
 class MacroMissing(LookupError):
     pass
+
+
+def beijing_now() -> datetime:
+    """Now in Beijing, naive (tests replace it)."""
+    return datetime.now(BEIJING).replace(tzinfo=None)
 
 
 class MacroQueries:
@@ -93,9 +99,17 @@ class MacroQueries:
     # -- queries ------------------------------------------------------------------------------------------------
 
     def daily(self, days: int = 30) -> dict[str, Any]:
-        """Scores per A-share session and target for the last ``days`` sessions (plus the session in progress)."""
+        """Scores per A-share session and target for the last ``days`` sessions (plus the session in progress).
+
+        ``columns`` runs over the calendar: the sessions, and between them the days without one (weekends, holidays)
+        with the scores of their whole calendar day; the next session (``counts_for``) counts those events too.
+        ``parts`` splits each session into the parts of its window (after the previous close, closed days, the day
+        itself).  ``shades`` are the fixed |score| bounds of the heatmap shades (config ``heatmap``)."""
         t = self.taxonomy()
-        start = (datetime.now(BEIJING).replace(tzinfo=None) - timedelta(days=int(days * 1.6) + 7)).strftime(TIME_FORMAT)
+        heat = t.config.get("heatmap", {})
+        cutoff = t.config.get("session_cutoff", "15:00:00")
+        start = (beijing_now() - timedelta(days=int(days * 1.6) + 7)).strftime(TIME_FORMAT)
+        start = max(start, heat.get("from") or "")       # before collection started there are only stray old items
         with closing(self._connect()) as con:
             rows = [dict(r) for r in con.execute(
                 "SELECT e.id, e.first_at, a.topic, a.relevant, a.event_type, a.hardness, a.confidence, a.impacts FROM events e "
@@ -106,27 +120,49 @@ class MacroQueries:
                 "THEN 1 ELSE 0 END) FROM events e LEFT JOIN analyses a ON a.event_id = e.id AND a.analyzer = ? "
                 "WHERE e.first_at >= ?", (t.analyzer, start)).fetchone()
             latest = con.execute("SELECT max(created_at) FROM analyses WHERE analyzer = ?", (t.analyzer,)).fetchone()[0]
-        scores = daily_scores(rows, t, self.sessions())
-        sessions = sorted(scores)[-days:]
-        return {"analyzer": t.analyzer, "targets": t.targets, "sessions": sessions,
-                "scores": {s: scores[s] for s in sessions},
+        calendar = self.sessions()
+        scores = daily_scores(rows, t, calendar)
+        closed = closed_day_scores(rows, t, calendar)
+        parts = session_parts(rows, t, calendar)
+        shown = sorted(scores)[-days:]
+        columns: list[dict[str, Any]] = []
+        if shown:
+            day, last = date.fromisoformat(shown[0]), date.fromisoformat(shown[-1])
+            while day <= last:
+                if is_session(day, calendar):
+                    columns.append({"day": day.isoformat(), "session": True})
+                else:
+                    columns.append({"day": day.isoformat(), "session": False, "counts_for": session_of(
+                        datetime.combine(day, datetime.min.time()), calendar, cutoff).isoformat()})
+                day += timedelta(days=1)
+        sessions = [c["day"] for c in columns if c["session"]]
+        return {"analyzer": t.analyzer, "targets": t.targets, "sessions": sessions, "columns": columns,
+                "scores": {c["day"]: (scores if c["session"] else closed).get(c["day"], {}) for c in columns},
+                "parts": {s: parts.get(s, {}) for s in sessions},
+                "shades": heat.get("shades", [15, 45]), "since": heat.get("from"),
                 "events": counts[0] or 0, "analysed": counts[1] or 0, "counted": counts[2] or 0,
                 "latest_analysis": latest}
 
     def events(self, session: str | None = None, target: str | None = None, event_type: str | None = None,
                hardness: str | None = None, min_strength: int | None = None, q: str | None = None,
                include_irrelevant: bool = False, limit: int = 100, before: str | None = None) -> dict[str, Any]:
-        """Analysed events, newest first (``before`` = "first_at|id" cursor)."""
+        """Analysed events, newest first (``before`` = "first_at|id" cursor).  ``session``: a session's window, or a
+        day without a session (weekend, holiday): its whole calendar day."""
         t = self.taxonomy()
         where, params = ["a.analyzer = ?", "a.ok = 1"], [t.analyzer]
         if not include_irrelevant:
             where.append("a.relevant = 1 AND a.event_type <> 'price_report'")
         if session:
             day = date.fromisoformat(session)
-            prev = previous_session(day, self.sessions())   # the window: after its cutoff up to this session's
-            cutoff = t.config.get("session_cutoff", "15:00:00")
-            where.append("e.first_at > ? AND e.first_at <= ?")
-            params += [f"{prev.isoformat()} {cutoff}", f"{day.isoformat()} {cutoff}"]
+            calendar = self.sessions()
+            if is_session(day, calendar):
+                prev = previous_session(day, calendar)   # the window: after its cutoff up to this session's
+                cutoff = t.config.get("session_cutoff", "15:00:00")
+                where.append("e.first_at > ? AND e.first_at <= ?")
+                params += [f"{prev.isoformat()} {cutoff}", f"{day.isoformat()} {cutoff}"]
+            else:
+                where.append("e.first_at >= ? AND e.first_at < ?")
+                params += [day.isoformat(), (day + timedelta(days=1)).isoformat()]
         if event_type:
             where.append("a.event_type = ?")
             params.append(event_type)

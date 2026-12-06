@@ -394,16 +394,60 @@ def daily_scores(rows: list[dict[str, Any]], taxonomy: Taxonomy, sessions: set[d
 
     A story told in many flashes (a conflict, a CEO saga) counts once per session and target: within a topic the
     strongest bullish and the strongest bearish weight are kept, so thirty follow-ups do not weigh thirty times."""
-    weights = taxonomy.config["weights"]
     cutoff = taxonomy.config.get("session_cutoff", "15:00:00")
-    best: dict[tuple[str, str, str], list[float]] = {}        # (day, target, topic) -> [bull, bear, events]
+    return scores_by(rows, taxonomy, lambda at: session_of(at, sessions, cutoff).isoformat())
+
+
+def closed_day_scores(rows: list[dict[str, Any]], taxonomy: Taxonomy, sessions: set[date] | None) -> dict[str, Any]:
+    """Scores of each day without a session (weekends, holidays), the whole calendar day on its own.  The session
+    after it still counts these events: this only shows when they came."""
+    return scores_by(rows, taxonomy, lambda at: None if is_session(at.date(), sessions) else at.date().isoformat())
+
+
+PARTS = ("after", "closed", "day")
+
+
+def part_of(at: datetime, sessions: set[date] | None, cutoff: str = "15:00:00") -> tuple[date, str]:
+    """The session an event counts for and when within its window it came: ``after`` the previous session's close,
+    on a ``closed`` day in between, or on the session ``day`` itself up to the cutoff."""
+    session = session_of(at, sessions, cutoff)
+    if at.date() == session:
+        return session, "day"
+    return session, "after" if is_session(at.date(), sessions) else "closed"
+
+
+def session_parts(rows: list[dict[str, Any]], taxonomy: Taxonomy, sessions: set[date] | None) -> dict[str, Any]:
+    """Each session's net score split into the parts of its window: {session: {target: {part: score}}}.  A topic
+    counts once per part, so the parts of a story that runs over the weekend add up to more than the session."""
+    cutoff = taxonomy.config.get("session_cutoff", "15:00:00")
+
+    def bucket(at: datetime) -> str:
+        session, part = part_of(at, sessions, cutoff)
+        return f"{session.isoformat()}|{part}"
+
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    for key, cells in scores_by(rows, taxonomy, bucket).items():
+        day, part = key.split("|")
+        for target, cell in cells.items():
+            out.setdefault(day, {}).setdefault(target, {})[part] = cell["score"]
+    return out
+
+
+def scores_by(rows: list[dict[str, Any]], taxonomy: Taxonomy,
+              bucket: Callable[[datetime], str | None]) -> dict[str, Any]:
+    """Net scores per bucket and target; ``bucket`` maps the time of an event's first item to its bucket (None
+    leaves the event out).  Within a bucket a topic counts once per target (see daily_scores)."""
+    weights = taxonomy.config["weights"]
+    best: dict[tuple[str, str, str], list[float]] = {}        # (bucket, target, topic) -> [bull, bear, events]
     for r in rows:
         if not r.get("relevant") or r.get("event_type") == "price_report":
             continue
         base = event_weight(r, weights)
         if base <= 0:
             continue
-        day = session_of(datetime.strptime(r["first_at"][:19], TIME_FORMAT), sessions, cutoff).isoformat()
+        day = bucket(datetime.strptime(r["first_at"][:19], TIME_FORMAT))
+        if day is None:
+            continue
         topic = "".join((r.get("topic") or "").split()) or f"#{r.get('id', id(r))}"
         impacts = json.loads(r["impacts"]) if isinstance(r.get("impacts"), str) else (r.get("impacts") or [])
         for i in impacts:
