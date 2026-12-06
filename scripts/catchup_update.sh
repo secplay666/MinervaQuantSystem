@@ -10,7 +10,8 @@
 # a day (or a weekend) later.  It also runs the options step (the options page):
 # the previous session's option prices and risk indicators (its option minute
 # bars come from the evening run: on weekdays the source clears them before this
-# run), then recomputes the 恐慌指数 history and refreshes the 美国流动性 panel.  It builds no decisions and
+# run), then recomputes the 恐慌指数 history, refreshes the 美国流动性 panel and the daily bars of the US indices,
+# gold, crude and the dollar index (海外市场日线).  It builds no decisions and
 # sends nothing.
 #
 # Output: logs/daily/<date>-catchup.log and logs/daily/catchup.tsv (one line per
@@ -66,6 +67,11 @@ if [[ -x "$APP" ]]; then
   note "== us liquidity"
   "$APP" --root "$REPO" macro us-liquidity >> "$LOG" 2>&1
   note "== us liquidity exit $?"
+  # 海外市场日线: the US indices, gold, crude and the dollar index of the US session that closed overnight
+  # (macro/global_markets.py, Sina, under a minute); a failed series keeps its previous bars.
+  note "== global markets"
+  "$APP" --root "$REPO" macro global-markets >> "$LOG" 2>&1
+  note "== global markets exit $?"
 fi
 
 # A failed catch-up is caught up by the evening run; it only becomes a warning

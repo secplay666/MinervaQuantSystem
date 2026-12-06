@@ -1,0 +1,14 @@
+{
+  "description": "海外市场日线（src/quant_system/macro/global_markets.py）：美股三大指数、黄金、原油和美元指数。每个工作日早上的补数（scripts/catchup_update.sh，周二到周六 09:05，美股前一晚已收盘）从新浪取一次全部历史，并进 data/macro/global_markets/bars.parquet。日期是各市场自己的交易日（美国时间），不是北京时间。黄金、原油是新浪的期货连续合约，换月那天会有跳空，用的时候要处理。stale_days：最新一根比今天早这么多天就标“过期”；jump：单日涨跌超过这个比例的日子记进状态，多半是换月跳空。",
+  "series": [
+    {"id": "SPX", "name": "标普500", "source": "sina_us_index", "symbol": ".INX", "unit": "点"},
+    {"id": "IXIC", "name": "纳斯达克综合", "source": "sina_us_index", "symbol": ".IXIC", "unit": "点"},
+    {"id": "DJI", "name": "道琼斯工业平均", "source": "sina_us_index", "symbol": ".DJI", "unit": "点"},
+    {"id": "GOLD", "name": "COMEX黄金（连续合约）", "source": "sina_futures", "symbol": "GC", "unit": "美元/盎司"},
+    {"id": "WTI", "name": "NYMEX WTI原油（连续合约）", "source": "sina_futures", "symbol": "CL", "unit": "美元/桶"},
+    {"id": "BRENT", "name": "布伦特原油（连续合约）", "source": "sina_futures", "symbol": "OIL", "unit": "美元/桶"},
+    {"id": "DXY", "name": "美元指数", "source": "sina_forex", "symbol": "DINIW", "unit": "点"}
+  ],
+  "stale_days": 6,
+  "jump": 0.12
+}

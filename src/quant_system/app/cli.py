@@ -462,6 +462,22 @@ def command_macro_us_liquidity(args: argparse.Namespace) -> int:
     return 1 if result.failed and not result.ok else 0
 
 
+def command_macro_global_markets(args: argparse.Namespace) -> int:
+    """海外市场日线: the US indices, gold, crude and the dollar index from Sina into data/macro/global_markets."""
+    import logging
+
+    from ..macro.global_markets import update
+
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
+    settings = _settings(args, require_secret=False)
+    result = update(settings.root)
+    latest = ", ".join(f"{sid} {day}" for sid, day in result.latest.items())
+    print(f"global markets: {len(result.ok)} series updated, {result.rows} rows; latest {latest}"
+          + (f"; stale: {', '.join(result.stale)}" if result.stale else "")
+          + (f"; failed (previous data kept): {', '.join(result.failed)}" if result.failed else ""), flush=True)
+    return 1 if result.failed and not result.ok else 0
+
+
 def command_monitor_volatility_backfill(args: argparse.Namespace) -> int:
     """The SSE volatility indices of past sessions from the stored option minute bars, for the days the live
     monitor did not record (monitor/volatility.py replay_minutes)."""
@@ -603,6 +619,8 @@ def build_parser() -> argparse.ArgumentParser:
     macro = sub.add_parser("macro").add_subparsers(dest="macro_command", required=True)
     macro.add_parser("us-liquidity", help="美国流动性面板: fetch FRED series and the daily TGA").set_defaults(
         handler=command_macro_us_liquidity)
+    macro.add_parser("global-markets", help="海外市场日线: US indices, gold, crude, the dollar index").set_defaults(
+        handler=command_macro_global_markets)
     news = sub.add_parser("news").add_subparsers(dest="news_command", required=True)
     news.add_parser("collect", help="消息面: poll every source at its interval (long-running, quant-news)").set_defaults(
         handler=command_news_collect)
