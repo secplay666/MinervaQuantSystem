@@ -45,6 +45,9 @@ started=$(date +%s)
 today=$(date +%F)
 target="$SNAPSHOTS/$today"
 partial="$SNAPSHOTS/.$today.partial"
+# A failed run leaves its partial behind (16 of them piled up when every backup failed in 2026-11/12); the lock
+# above rules out a concurrent run, so any partial found now is stale.
+find "$SNAPSHOTS" -mindepth 1 -maxdepth 1 -type d -name '.*.partial' -exec rm -rf {} + 2>/dev/null
 list_snapshots() {
   find "$SNAPSHOTS" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
     -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}' -printf '%f\n' | sort
@@ -64,8 +67,12 @@ for database in "${DATABASES[@]}"; do excludes+=(--exclude="/$database*"); done
 # the "nothing left to transfer" check below would fail whenever it wrote during the backup.
 excludes+=(--exclude="/logs/news/")
 rsync -a --relative "${link[@]}" "${excludes[@]}" "${present[@]}" "$partial/" || fail "rsync exited $?"
-# Nothing may be left to transfer: the snapshot equals the checkout right now.
-pending=$(rsync -a --relative --dry-run --itemize-changes "${excludes[@]}" "${present[@]}" "$partial/")
+# Nothing may be left to transfer: the snapshot equals the checkout right now.  A directory whose only
+# difference is its modification time (rsync's ".d..t") is not data: the live SQLite databases create and delete
+# their -wal/-shm files several times a minute, which moves the time of data/news/ between the copy and this check
+# (that is what broke every backup from 2026-11-30 to 12-11).  File differences still fail.
+pending=$(rsync -a --relative --dry-run --itemize-changes "${excludes[@]}" "${present[@]}" "$partial/" \
+          | grep -vE '^\.d\.\.t\.{6} ' || true)
 [[ -z "$pending" ]] || fail "snapshot differs from the checkout: $(head -n 3 <<< "$pending")"
 for database in "${DATABASES[@]}"; do  # consistent copies even while being written
   [[ -f "$database" ]] || continue
