@@ -38,3 +38,7 @@ research/**/data_ws/
 research/**/*.parquet
 research/**/*.log
 research/**/shots/
+
+# Scratch: temporary deploy packages and downloaded third-party material (scripts are tracked)
+scratch/deploy_*/
+scratch/kronos_dl/
