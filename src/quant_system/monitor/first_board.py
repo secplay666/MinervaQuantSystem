@@ -141,7 +141,8 @@ def volume_profile(root: Path, day: date, sessions: int = 20) -> tuple[pd.Series
     curves = []
     for part in parts:
         try:
-            b = pd.read_parquet(part / "data.parquet", columns=["trade_date", "symbol", "time", "volume"])
+            b = pd.read_parquet(part / "data.parquet", columns=["trade_date", "symbol", "time", "volume"],
+                            use_threads=False)
         except Exception:  # noqa: BLE001 — a missing or partial partition is skipped
             continue
         b = b[b["symbol"].str.fullmatch(r"\d{6}")]

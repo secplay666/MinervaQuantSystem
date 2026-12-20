@@ -485,7 +485,7 @@ def is_trading_day(root: Path, day: date) -> bool:
     files = sorted((root / "data" / "raw").glob("*/trading_calendar/run_id=*/cn_open_dates.parquet"),
                    key=lambda p: p.parent.name)
     if files:
-        dates = set(pd.to_datetime(pd.read_parquet(files[-1])["trade_date"]).dt.date)
+        dates = set(pd.to_datetime(pd.read_parquet(files[-1], use_threads=False)["trade_date"]).dt.date)
         if dates and max(dates) >= day:
             return day in dates
     return day.weekday() < 5
@@ -513,7 +513,8 @@ def prepare(root: Path, config: MonitorConfig, day: date) -> tuple[list[Group], 
     parts = sorted(p for p in bars_root.glob("trade_date=*") if p.name.split("=", 1)[1] < day.isoformat())
     frames = []
     for part in parts[-config.baseline_sessions:]:
-        b = pd.read_parquet(part / "data.parquet", columns=["trade_date", "symbol", "time", "amount"])
+        b = pd.read_parquet(part / "data.parquet", columns=["trade_date", "symbol", "time", "amount"],
+                            use_threads=False)
         frames.append(b[b["symbol"].str.fullmatch(r"\d{6}")])
     profile = turnover_profile(pd.concat(frames, ignore_index=True) if frames else None)
     return groups, profile

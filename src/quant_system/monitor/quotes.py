@@ -73,7 +73,7 @@ def trading_calendar(root: Path) -> set | None:
                    key=lambda p: p.parent.name)
     if not files:
         return None
-    dates = set(pd.to_datetime(pd.read_parquet(files[-1])["trade_date"]).dt.date)
+    dates = set(pd.to_datetime(pd.read_parquet(files[-1], use_threads=False)["trade_date"]).dt.date)
     return dates or None
 
 
