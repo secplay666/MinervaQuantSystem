@@ -81,6 +81,8 @@ export interface PmRow {
   company?: null | { buying: boolean; days: number; notes: string[]; reducing: boolean };
   /** 大涨后股东户数大增 within the last 60 sessions (fractions). */
   holders?: null | { change: number; end_date: string; notice_date: string; run: number };
+  /** B 组 见顶离场 signal within the last 20 sessions (names: signal keys, strongest first). */
+  top_risk?: null | { date: string; names: string[] };
   half_entry: boolean;
   industry?: null | PmIndustry;
   last_exit: null | { date: string; name: string; rule: string };
@@ -246,6 +248,7 @@ export interface PmSettings {
   holder_rise: number;
   holder_run: number;
   label_mode: 'manual' | 'suggest';
+  top_alert: boolean;
   presets: { key: string; name: string; params: Record<string, number> }[];
   push_daily: boolean;
   rule_defaults: Record<string, any>;
@@ -311,7 +314,7 @@ export const pmReadSignalsApi = (ids?: number[]) =>
   requestClient.post<{ marked: number; unread: number }>('/pm/signals/read', { ids: ids ?? null });
 export const pmSettingsApi = () => requestClient.get<PmSettings>('/pm/settings');
 export const pmSaveSettingsApi = (body: Partial<{ auto_base: boolean; crowd_high: number; crowd_low: number; holder_rise: number; holder_run: number; label_mode: string; push_daily: boolean; rule_params: Record<string, any>;
-  stage_params: Record<string, number>; stage_preset: string }>) => requestClient.put<PmSettings>('/pm/settings', body);
+  stage_params: Record<string, number>; stage_preset: string; top_alert: boolean }>) => requestClient.put<PmSettings>('/pm/settings', body);
 export const pmStageApi = (symbol: string, preset?: string) =>
   requestClient.get<{ kind: string; name: string; params: Record<string, number>; segments: { end: string; name: string; stage: string; start: string }[];
     symbol: string; view: null | StageView }>(`/pm/stage/${symbol}`, { params: { preset } });

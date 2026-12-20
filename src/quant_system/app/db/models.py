@@ -505,6 +505,8 @@ class PmSettings(Base):
     # 大涨后股东户数大增 (position/holders.py): run-up over 120 sessions and the count's rise on the quarter before.
     holder_run: Mapped[float] = mapped_column(Float, default=0.5)
     holder_rise: Mapped[float] = mapped_column(Float, default=0.2)
+    # B 组 见顶离场 reminders (position/top_risk.py): on by default.
+    top_alert: Mapped[bool] = mapped_column(Boolean, default=True)
     evaluated_through: Mapped[date | None] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 

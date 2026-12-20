@@ -36,6 +36,7 @@ from ..position.paths import (
     BaseZone, Sentinel, base_zone_entry, days_away, mean_range, sentinel_crossing, suggest_path,
 )
 from ..position.holders import surges
+from ..position.top_risk import alerts as top_alerts, message as top_message
 from ..position.stages import PRESETS, STAGE_KEYS, StageParams, classify, stage_view
 from .db.base import utc_now
 from .db.models import PmItem, PmLabelChange, PmLevel, PmQuality, PmSentinel, PmSettings
@@ -442,6 +443,7 @@ def evaluate(session: Session, market: MarketQueries, item: PmItem, settings: Pm
     quality = session.get(PmQuality, item.symbol) if item.kind == "stock" else None
     industry, industry_events = industry_crowding(market, item, settings, series, outcome)
     holders, holder_events = holder_surge(market, item, settings, series, outcome)
+    top_risk, top_events = top_risk_alerts(market, item, settings, series, outcome)
     company = company_tags(market, item)
     return {"series": series, "view": view, "structure": structure, "levels": levels, "labels": labels,
             "outcome": outcome, "prompts": prompts, "main_index": main, "index_today": gate,
@@ -452,7 +454,8 @@ def evaluate(session: Session, market: MarketQueries, item: PmItem, settings: Pm
             "path": suggest_path(structure, outcome, last) if outcome is not None else None,
             "previous_completion": structure.completion(previous) if structure and previous else None,
             "quality": quality, "industry": industry, "industry_events": industry_events, "company": company,
-            "holders": holders, "holder_events": holder_events}
+            "holders": holders, "holder_events": holder_events,
+            "top_risk": top_risk, "top_risk_events": top_events}
 
 
 def company_tags(market: MarketQueries, item: PmItem) -> dict[str, Any] | None:
@@ -532,6 +535,55 @@ def holder_surge(market: MarketQueries, item: PmItem, settings: PmSettings, seri
             "run": round(latest.run, 4)}, events
 
 
+TOP_TAG_SESSIONS = 20  # the research horizon: the tag shows this long after the alert
+
+
+def top_risk_alerts(market: MarketQueries, item: PmItem, settings: PmSettings, series: Series,
+                    outcome) -> tuple[dict[str, Any] | None, list[Event]]:
+    """B 组 见顶离场 (position/top_risk.py; research 2026-12-20): the daily-bar top signals on the
+    stock's own bars, a reduce prompt when holding (else a note), and the latest one as a tag for
+    TOP_TAG_SESSIONS sessions.  Turnover and daily change come from the same adjusted bar table."""
+    if item.kind != "stock" or not series.dates or not getattr(settings, "top_alert", True) or len(series.dates) < 61:
+        return None, []
+    try:
+        frame = _query(market, "SELECT trade_date, pct_change, turnover_rate_pct FROM daily_bars_adjusted "
+                               "WHERE symbol = ? ORDER BY trade_date", [item.symbol])
+    except duckdb.Error:  # an older catalog without the turnover columns: nothing to judge
+        return None, []
+    if frame.empty:
+        return None, []
+    frame = frame.assign(trade_date=pd.to_datetime(frame["trade_date"]).dt.date).set_index("trade_date")
+    frame = frame.reindex(series.dates)
+    change = frame["pct_change"].to_numpy(dtype=float)
+    turnover = frame["turnover_rate_pct"].to_numpy(dtype=float)
+    n = len(series.dates)
+    limit = np.full(n, 0.10)
+    board = (_security(market, item.symbol) or {}).get("board")
+    if board == "STAR":
+        limit[:] = 0.20
+    elif board == "CHINEXT":
+        limit[np.array([d >= date(2020, 8, 24) for d in series.dates])] = 0.20
+    risks = _query(market, "SELECT start_date, end_date FROM risk_warning_intervals WHERE symbol = ?",
+                   [item.symbol])
+    for start, end in zip(risks.get("start_date", []), risks.get("end_date", [])):
+        start = pd.Timestamp(start).date()
+        end = None if pd.isna(end) else pd.Timestamp(end).date()
+        for t, day in enumerate(series.dates):
+            if day >= start and (end is None or day <= end):
+                limit[t] = 0.05
+    found = top_alerts(series.dates, series.open, series.high, series.low, series.close, series.volume,
+                       turnover, change, limit)
+    weight = outcome.weight if outcome is not None else 0.0
+    events = []
+    for alert in found:
+        events.append(Event(alert.day, "top_risk", 2 if weight > 0 else 4, top_message(alert), alert.close, weight,
+                            None, f"top:{alert.day.isoformat()}"))
+    latest = found[-1] if found else None
+    if latest is None or len(series.dates) - series.dates.index(latest.day) > TOP_TAG_SESSIONS:
+        return None, events
+    return {"date": latest.day.isoformat(), "names": list(latest.names)}, events
+
+
 POOLS = {"hold": "持有", "buyback": "回撤关注", "ready": "就绪", "watch": "观察", "archived": "归档"}
 
 
@@ -609,6 +661,7 @@ def summary_row(item: PmItem, result: dict[str, Any], settings: PmSettings) -> d
         "industry": result.get("industry"),
         "company": result.get("company"),
         "holders": result.get("holders"),
+        "top_risk": result.get("top_risk"),
         **breakout_facts(result),
     }
 
@@ -767,6 +820,7 @@ def sync_signals(session: Session, user_id: int, results: list[tuple[PmItem, dic
         events = (result["outcome"].events if result["outcome"] else []) + result["prompts"]
         events += [e for _, e in result.get("crossings", [])] + result.get("industry_events", [])
         events += result.get("holder_events", [])
+        events += result.get("top_risk_events", [])
         if result.get("zone_event") is not None:
             events.append(result["zone_event"])
         wanted = [e for e in events if e.trade_date >= cutoff]

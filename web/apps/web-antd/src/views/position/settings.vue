@@ -48,9 +48,9 @@ const settings = ref<PmSettings>();
 const saving = ref(false);
 const form = reactive<{ auto_base: boolean; crowd_high: number; crowd_low: number; holder_rise: number; holder_run: number;
                         label_mode: 'manual' | 'suggest'; ladder: number[][]; preset: string; push_daily: boolean;
-                        rules: Record<string, number>; stage: Record<string, number> }>({
+                        rules: Record<string, number>; stage: Record<string, number>; top_alert: boolean }>({
   auto_base: true, crowd_high: 1.8, crowd_low: 1.4, holder_rise: 20, holder_run: 50, label_mode: 'suggest', ladder: [],
-  preset: 'steady', push_daily: false, rules: {}, stage: {},
+  preset: 'steady', push_daily: false, rules: {}, stage: {}, top_alert: true,
 });
 const presetValues = computed(() => settings.value?.presets.find((p) => p.key === form.preset)?.params ?? {});
 
@@ -71,6 +71,7 @@ function fill(s: PmSettings) {
   form.label_mode = s.label_mode;
   form.push_daily = s.push_daily;
   form.auto_base = s.auto_base;
+  form.top_alert = s.top_alert;
   form.crowd_high = s.crowd_high;
   form.crowd_low = s.crowd_low;
   form.holder_run = Math.round(s.holder_run * 100);
@@ -103,7 +104,7 @@ async function save() {
     fill(await pmSaveSettingsApi({ auto_base: form.auto_base, crowd_high: form.crowd_high, crowd_low: form.crowd_low,
                                    holder_rise: form.holder_rise / 100, holder_run: form.holder_run / 100,
                                    label_mode: form.label_mode, push_daily: form.push_daily,
-                                   rule_params: ruleOverrides,
+                                   rule_params: ruleOverrides, top_alert: form.top_alert,
                                    stage_params: stageOverrides, stage_preset: form.preset }));
     message.success('已保存；看板和提示按新参数重新计算');
   } finally {
@@ -150,6 +151,12 @@ onMounted(async () => fill(await pmSettingsApi()));
               <InputNumber v-model:value="form.holder_rise" :min="5" :max="500" :step="5" size="small" class="!w-20" />
               <span class="text-xs">% 时提醒</span>
               <span class="text-xs text-gray-500">“大涨后股东户数大增”：筹码分散到大量新股东手里。按默认值（50%、20%），2016–2026 年这类公告之后 60 天平均跑输约 4%，近半数跌过 20%（样本内统计）。持有时提示减仓，未持有时只作提示</span>
+            </Space>
+          </Form.Item>
+          <Form.Item label="见顶风险提醒">
+            <Space>
+              <Switch v-model:checked="form.top_alert" />
+              <span class="text-xs text-gray-500">个股出现高位巨量阴、长上影天量、天量见天价、死亡换手率、高位换手收阴、放量滞涨、量比 5 以上、高位炸板等 11 种日线见顶信号时提醒（2016–2026 回测：之后 20/60 天多数跑输大盘，次日平均低开 0.8%–4.7%）。持有时提示减仓，未持有时只作提示，之后 20 个交易日在标的旁标“见顶信号”</span>
             </Space>
           </Form.Item>
           <Form.Item label="每日推送" class="!mb-0">

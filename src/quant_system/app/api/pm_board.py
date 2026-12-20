@@ -91,12 +91,13 @@ def settings_view(settings: PmSettings) -> dict[str, Any]:
             "label_mode": settings.label_mode, "push_daily": settings.push_daily, "auto_base": settings.auto_base,
             "crowd_high": settings.crowd_high, "crowd_low": settings.crowd_low,
             "holder_run": settings.holder_run, "holder_rise": settings.holder_rise,
+            "top_alert": settings.top_alert,
             "evaluated_through": settings.evaluated_through,
             "presets": [{"key": key, "name": name, "params": params.to_dict()} for key, (name, params) in PRESETS.items()]}
 
 
 AUDITED_SETTINGS = ("stage_preset", "stage_overrides", "rule_overrides", "label_mode", "push_daily", "auto_base",
-                    "crowd_high", "crowd_low", "holder_run", "holder_rise")
+                    "crowd_high", "crowd_low", "holder_run", "holder_rise", "top_alert")
 
 
 class SettingsIn(BaseModel):
@@ -110,6 +111,7 @@ class SettingsIn(BaseModel):
     crowd_low: float | None = None                # ... and its relief
     holder_run: float | None = None               # 大涨后股东户数大增: the run-up over 120 sessions ...
     holder_rise: float | None = None              # ... and the count's rise on the quarter before
+    top_alert: bool | None = None                 # B 组 见顶离场 reminders (position/top_risk.py)
 
 
 @router.get("/pm/settings")
@@ -154,6 +156,8 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(use), session:
         settings.auto_base = body.auto_base
     settings.crowd_high, settings.crowd_low = high, low
     settings.holder_run, settings.holder_rise = run, rise
+    if body.top_alert is not None:
+        settings.top_alert = body.top_alert
     settings.updated_at = utc_now()
     after = safe(settings_view(settings))
     audit(session, principal.actor, "pm.settings", "pm_settings", str(principal.user.id),

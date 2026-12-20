@@ -5,10 +5,14 @@ import { useRouter } from 'vue-router';
 
 import { Tag, Tooltip } from 'ant-design-vue';
 
+import { TOP_RISK_NAMES } from './common';
+
 /** 公司在买 / 减持 under a stock's name: buybacks and holder changes of the last 90 days (information, no signal);
- *  户数大增: the 大涨后股东户数大增 reminder of the last 60 sessions. */
-defineProps<{ company?: PmRow['company']; holders?: PmRow['holders'] }>();
+ *  户数大增: the 大涨后股东户数大增 reminder of the last 60 sessions;
+ *  见顶信号: B 组 见顶离场 signals of the last 20 sessions. */
+defineProps<{ company?: PmRow['company']; holders?: PmRow['holders']; topRisk?: PmRow['top_risk'] }>();
 const pct = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
+const names = (keys: string[]) => keys.map((k) => TOP_RISK_NAMES[k] ?? k).join('、');
 const router = useRouter();
 </script>
 
@@ -30,5 +34,12 @@ const router = useRouter();
       <div>大涨后股东户数大增，历史上之后 60 天多数跑输（样本内统计），宜减仓、不追。</div>
     </template>
     <Tag color="red" class="!mr-1 !px-1 !text-xs !leading-4">户数大增</Tag>
+  </Tooltip>
+  <Tooltip v-if="topRisk" placement="right">
+    <template #title>
+      <div>{{ topRisk.date }} 出现见顶信号：{{ names(topRisk.names) }}。</div>
+      <div>历史上之后 20、60 天多数跑输大盘，次日平均低开；宜减仓、不追高（样本内统计，只是提醒）。</div>
+    </template>
+    <Tag color="volcano" class="!mr-1 !px-1 !text-xs !leading-4">见顶信号</Tag>
   </Tooltip>
 </template>
