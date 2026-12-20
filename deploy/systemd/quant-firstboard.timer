@@ -1,0 +1,11 @@
+[Unit]
+Description=MinervaQuantSystem 实时首板提示 (Mon-Fri 09:24, exits after the close)
+
+[Timer]
+# Started before the opening auction so it can poll at 09:25 and wait out the
+# 09:05 catch-up's catalog rebuild; it exits at once on a non-trading day.
+OnCalendar=Mon..Fri 09:24
+Persistent=true
+
+[Install]
+WantedBy=timers.target

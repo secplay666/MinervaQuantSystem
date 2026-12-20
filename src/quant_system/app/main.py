@@ -25,7 +25,7 @@ from .etf import EtfQueries
 from .market import MarketQueries
 from .money_map import money_map_for
 from .options import options_for
-from .monitor import BigMoneyQueries, VolatilityQueries
+from .monitor import BigMoneyQueries, FirstBoardQueries, VolatilityQueries
 from .news import NewsQueries
 from .news_macro import MacroQueries
 from .breadth import market_breadth_for
@@ -60,6 +60,7 @@ def create_app(settings: AppSettings) -> FastAPI:
     app.state.options = options_for(settings.market_db)
     app.state.big_money = BigMoneyQueries(settings.root)
     app.state.volatility = VolatilityQueries(settings.root)
+    app.state.first_board = FirstBoardQueries(settings.root)
     app.state.news = NewsQueries(settings.root)
     app.state.news_macro = MacroQueries(settings.root)
     app.state.stage_jobs = StageBacktests(app.state.market)

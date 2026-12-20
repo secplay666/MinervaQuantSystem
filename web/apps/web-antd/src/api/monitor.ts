@@ -82,3 +82,44 @@ export interface VolatilityDay {
 }
 export const volatilityApi = (day?: string) =>
   requestClient.get<VolatilityDay>('/monitor/volatility', { params: day ? { day } : {} });
+
+
+/** 实时首板 (app/monitor.py, monitor/first_board.py): today's first boards with 超跌首板 / 缩量首板 tags. */
+export interface FirstBoardRow {
+  amount: null | number;
+  at_limit: boolean;
+  avg20_volume: null | number;
+  breaks: number;
+  deep: boolean;
+  deep60: boolean;
+  drawdown: null | number;
+  est_ratio: null | number;
+  first_seen: string;
+  hi250: null | number;
+  limit_up: null | number;
+  name: string;
+  open: null | number;
+  open_at_limit: boolean;
+  pct: null | number;
+  price: null | number;
+  shrink: boolean;
+  shrink_est: boolean;
+  symbol: string;
+  vol_ratio_20d: null | number;
+  vol_ratio_tx: null | number;
+  volume_shares: null | number;
+}
+export interface FirstBoardDay {
+  boards: FirstBoardRow[];
+  counts: { boards?: number; deep?: number; deep_or_shrink?: number; shrink?: number };
+  day: string;
+  days: string[];
+  errors: number;
+  final: boolean;
+  live: boolean;
+  poll_seconds: number;
+  profile: null | string;
+  updated: string;
+}
+export const firstBoardApi = (day?: string) =>
+  requestClient.get<FirstBoardDay>('/monitor/first-board', { params: day ? { day } : {} });

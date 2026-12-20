@@ -1,0 +1,11 @@
+[Unit]
+Description=MinervaQuantSystem 09:25 全市场集合竞价快照 (one snapshot per trading day)
+Documentation=file://@REPO@/docs/guides/first-board-monitor.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/scripts/monitor_auction.sh
+# A handful of requests; yield to production services on the same host.
+Nice=10
+TimeoutStartSec=10min

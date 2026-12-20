@@ -11,6 +11,8 @@
     quant-app notify status | test | dispatch    # external notifications (app/notify.py)
     quant-app pm daily                           # position manager signals after the data update
     quant-app monitor big-money                  # 盘中大资金监测: poll during today's session (systemd timer)
+    quant-app monitor auction                    # 09:25 全市场集合竞价快照 (systemd timer quant-auction)
+    quant-app monitor first-board                # 实时首板提示 with 超跌首板 / 缩量首板 tags (quant-firstboard)
     quant-app monitor volatility-history         # 恐慌指数: daily history from the option bars (morning catch-up)
 """
 
@@ -277,6 +279,94 @@ def command_monitor_big_money(args: argparse.Namespace) -> int:
     also = (volatility.poll,) if volatility else ()
     finish = ((lambda: volatility.write(final=True)),) if volatility else ()
     BigMoneyMonitor(settings.root, config, groups, profile, day, get, on_alert, clock).run(also=also, finish=finish)
+    print("session over", flush=True)
+    return 0
+
+
+def command_monitor_auction(args: argparse.Namespace) -> int:
+    """09:25 全市场集合竞价快照 (monitor/auction.py): one snapshot on a trading day, then exit."""
+    import logging
+
+    import requests
+
+    from ..data_platform.sessions import shanghai_now
+    from ..monitor.auction import collect
+    from ..monitor.quotes import is_trading_day
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = _settings(args, require_secret=False)
+    clock = lambda: shanghai_now().replace(tzinfo=None)  # noqa: E731 (exchange time, naive)
+    day = clock().date()
+    if not is_trading_day(settings.root, day):
+        print(f"{day} 不是交易日")
+        return 0
+    http = requests.Session()
+    http.headers["User-Agent"] = "Mozilla/5.0"
+
+    def get(url: str) -> str:
+        response = http.get(url, timeout=10)
+        response.raise_for_status()
+        return response.content.decode("gbk", errors="replace")
+
+    written, message = collect(settings.root, day, get, clock)
+    print(message, flush=True)
+    return 0 if written else 1
+
+
+def command_monitor_first_board(args: argparse.Namespace) -> int:
+    """During today's session: the real-time first-board list and its 超跌首板 / 缩量首板 tags (monitor/first_board.py)."""
+    import logging
+    import time
+
+    import requests
+
+    from ..data_platform.sessions import shanghai_now
+    from ..monitor.first_board import FirstBoardMonitor, alert_text, prepare
+    from ..monitor.quotes import is_trading_day
+    from .db.base import utc_now
+    from .db.models import Event
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = _settings(args, require_secret=False)
+    clock = lambda: shanghai_now().replace(tzinfo=None)  # noqa: E731 (exchange time, naive)
+    day = clock().date()
+    if not is_trading_day(settings.root, day):
+        print(f"{day} 不是交易日")
+        return 0
+    for attempt in range(10):  # the morning catch-up may be rebuilding the catalog
+        try:
+            history, profile, kind = prepare(settings.root, day)
+            break
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 9:
+                print(f"cannot prepare the first-board monitor: {exc}", file=sys.stderr)
+                return 1
+            time.sleep(60)
+    http = requests.Session()
+    http.headers["User-Agent"] = "Mozilla/5.0"
+
+    def get(url: str) -> str:
+        response = http.get(url, timeout=10)
+        response.raise_for_status()
+        return response.content.decode("gbk", errors="replace")
+
+    _, sessions = open_database(settings.db_path)
+
+    def on_alert(rec) -> None:  # type: ignore[no-untyped-def]
+        title, body = alert_text(rec)
+        event_id = f"firstboard-{day:%Y%m%d}-{rec['symbol']}"
+        with sessions() as session:
+            if session.get(Event, event_id) is None:
+                session.add(Event(event_id=event_id, at=utc_now(), level="info", category="market", title=title,
+                                  body=body, trade_date=day, symbol=rec["symbol"],
+                                  action_hint="看盘与仓位 → 实时首板"))
+                session.commit()
+        print(title, flush=True)
+
+    monitor = FirstBoardMonitor(settings.root, day, history, profile, kind, get, clock, on_alert=on_alert)
+    print(f"{day}: {len(monitor.symbols)} stocks, volume profile {kind}, polling every {monitor.poll_seconds}s",
+          flush=True)
+    monitor.run()
     print("session over", flush=True)
     return 0
 
@@ -616,6 +706,10 @@ def build_parser() -> argparse.ArgumentParser:
         handler=command_monitor_volatility_backfill)
     monitor.add_parser("big-money", help="盘中大资金监测 for today's session (exits after the close)").set_defaults(
         handler=command_monitor_big_money)
+    monitor.add_parser("auction", help="09:25 全市场集合竞价快照: one snapshot on a trading day").set_defaults(
+        handler=command_monitor_auction)
+    monitor.add_parser("first-board", help="实时首板: first boards with 超跌首板 / 缩量首板 tags (exits after the close)"
+                       ).set_defaults(handler=command_monitor_first_board)
     macro = sub.add_parser("macro").add_subparsers(dest="macro_command", required=True)
     macro.add_parser("us-liquidity", help="美国流动性面板: fetch FRED series and the daily TGA").set_defaults(
         handler=command_macro_us_liquidity)

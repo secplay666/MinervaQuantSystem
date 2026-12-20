@@ -1,0 +1,11 @@
+[Unit]
+Description=MinervaQuantSystem 实时首板提示 (first boards with 超跌首板 / 缩量首板 tags)
+Documentation=file://@REPO@/docs/guides/first-board-monitor.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/scripts/monitor_first_board.sh
+# A few requests every 30 s; yield to production services on the same host.
+Nice=10
+TimeoutStartSec=7h

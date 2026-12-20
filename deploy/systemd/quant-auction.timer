@@ -1,0 +1,9 @@
+[Unit]
+Description=MinervaQuantSystem 09:25 全市场集合竞价快照 (Mon-Fri 09:25)
+
+[Timer]
+OnCalendar=Mon..Fri 09:25:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target

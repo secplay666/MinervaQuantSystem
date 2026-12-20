@@ -101,6 +101,12 @@ const routes: RouteRecordRaw[] = [
         meta: { authority: ['market:view'], icon: 'lucide:siren', title: '恐慌指数' },
       },
       {
+        name: 'FirstBoard',
+        path: '/first-board',
+        component: () => import('#/views/market/first-board.vue'),
+        meta: { authority: ['market:view'], icon: 'lucide:flame', title: '实时首板' },
+      },
+      {
         name: 'News',
         path: '/news',
         component: () => import('#/views/market/news.vue'),

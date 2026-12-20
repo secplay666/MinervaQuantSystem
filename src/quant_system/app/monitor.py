@@ -164,3 +164,35 @@ class VolatilityQueries:
         return {"day": day, "days": days[:30], "updated": status.get("updated"), "final": bool(status.get("final")),
                 "live": live, "errors": status.get("errors", 0), "history_years": self.HISTORY_YEARS, "indices": out}
 
+
+
+class FirstBoardMissing(LookupError):
+    pass
+
+
+class FirstBoardQueries:
+    """实时首板提示 (monitor/first_board.py): data/monitor/first_board/<day>/state.json."""
+
+    def __init__(self, root: Path) -> None:
+        self.base = root / "data" / "monitor" / "first_board"
+
+    def days(self) -> list[str]:
+        if not self.base.is_dir():
+            return []
+        return sorted((p.name for p in self.base.iterdir() if (p / "state.json").is_file()), reverse=True)
+
+    def day(self, day: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+        days = self.days()
+        if not days:
+            raise FirstBoardMissing("还没有首板监测数据（交易日 09:25 起每 30 秒更新）")
+        day = day or days[0]
+        if day not in days:
+            raise FirstBoardMissing(f"{day} 没有首板监测数据")
+        state = json.loads((self.base / day / "state.json").read_text(encoding="utf-8"))
+        updated = datetime.fromisoformat(state["updated"])
+        now = now or datetime.now()
+        live = not state.get("final") and now - updated < timedelta(minutes=3)
+        return {"day": day, "days": days[:30], "updated": state["updated"], "final": bool(state.get("final")),
+                "live": live, "poll_seconds": state.get("poll_seconds", 30), "errors": state.get("errors", 0),
+                "profile": state.get("profile"), "counts": state.get("counts", {}),
+                "boards": state.get("boards", [])}
