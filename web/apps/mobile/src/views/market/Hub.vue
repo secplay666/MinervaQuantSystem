@@ -24,6 +24,7 @@ const ENTRIES = [
   { icon: 'balance-list-o', path: '/options', text: '期权' },
   { icon: 'warning-o', path: '/volatility', text: '恐慌指数' },
   { icon: 'flag-o', path: '/first-board', text: '实时首板' },
+  { icon: 'newspaper-o', path: '/macro', text: '宏观多空' },
 ];
 
 function onInput() {
