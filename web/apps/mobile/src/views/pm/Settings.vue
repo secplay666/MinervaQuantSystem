@@ -51,7 +51,7 @@ const open = ref<string[]>(['general']);
 // Inputs are kept as typed text (percentages shown as %), converted on save.
 const form = reactive({ auto_base: true, crowd_high: '', crowd_low: '', holder_rise: '', holder_run: '',
                         label_mode: 'suggest' as 'manual' | 'suggest', ladder: [] as string[][], preset: 'steady', push_daily: false,
-                        rules: {} as Record<string, string>, stage: {} as Record<string, string> });
+                        rules: {} as Record<string, string>, stage: {} as Record<string, string>, top_alert: true });
 const presetValues = computed(() => settings.value?.presets.find((p) => p.key === form.preset)?.params ?? {});
 const defaults = computed(() => settings.value?.rule_defaults ?? {});
 
@@ -73,7 +73,7 @@ function fill(s: PmSettings) {
   settings.value = s;
   Object.assign(form, {
     auto_base: s.auto_base, crowd_high: String(s.crowd_high), crowd_low: String(s.crowd_low),
-    holder_rise: pctText(s.holder_rise), holder_run: pctText(s.holder_run), label_mode: s.label_mode,
+    holder_rise: pctText(s.holder_rise), holder_run: pctText(s.holder_run), label_mode: s.label_mode, top_alert: s.top_alert,
     ladder: (s.rule_params.ladder as number[][]).map((r) => r.map(pctText)), preset: s.stage_preset, push_daily: s.push_daily,
     rules: Object.fromEntries(RULES.map((f) => [f.key, shown(f, s.rule_params[f.key])])),
     stage: Object.fromEntries([...STAGE_MAIN, ...STAGE_BASE].map((f) => [f.key, shown(f, s.stage_params[f.key])])),
@@ -108,7 +108,7 @@ async function save() {
     fill(await put<PmSettings>('/pm/settings', {
       auto_base: form.auto_base, crowd_high: high, crowd_low: low, holder_rise: Number(form.holder_rise) / 100,
       holder_run: Number(form.holder_run) / 100, label_mode: form.label_mode, push_daily: form.push_daily,
-      rule_params: ruleOverrides, stage_params: stageOverrides, stage_preset: form.preset,
+      rule_params: ruleOverrides, stage_params: stageOverrides, stage_preset: form.preset, top_alert: form.top_alert,
     }));
     showSuccessToast('已保存；看板和提示按新参数重新计算');
   } catch (error: any) {
@@ -164,6 +164,11 @@ onMounted(async () => {
           <template #extra><span class="pm-unit">%</span></template>
         </van-field>
         <div class="muted pm-set-help">“大涨后股东户数大增”：筹码分散到大量新股东手里。按默认值（50%、20%），2016–2026 年这类公告之后 60 天平均跑输约 4%，近半数跌过 20%（样本内统计）。持有时提示减仓，未持有时只作提示</div>
+
+        <div class="pm-set-row" style="margin-top: 12px">
+          <span class="pm-set-label">见顶风险提醒</span><van-switch v-model="form.top_alert" size="22" />
+        </div>
+        <div class="muted pm-set-help">个股出现高位巨量阴、长上影天量、天量见天价、死亡换手率、高位换手收阴、放量滞涨、量比 5 以上、高位炸板等 11 种日线见顶信号时提醒；持有时是减仓，未持有时只作提示，之后 20 个交易日在标的旁标“见顶信号”</div>
 
         <div class="pm-set-row" style="margin-top: 12px">
           <span class="pm-set-label">每日推送</span><van-switch v-model="form.push_daily" size="22" />

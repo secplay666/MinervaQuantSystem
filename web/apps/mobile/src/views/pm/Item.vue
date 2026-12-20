@@ -222,7 +222,7 @@ onMounted(load);
           <PmTag :color="labelColor(item.label)">{{ labelName(item.label) }}</PmTag>
           <PmTag v-if="item.phase" :color="PHASE[item.phase]?.color">{{ item.phase_name }}</PmTag>
           <PmTag v-if="detail.quality?.grade" :color="GRADE_COLOR[detail.quality.grade]">质地 {{ detail.quality.grade }}</PmTag>
-          <Tags :company="item.company" :holders="item.holders" :industry="item.industry" show-industry />
+          <Tags :company="item.company" :holders="item.holders" :industry="item.industry" show-industry :top-risk="item.top_risk" />
         </div>
         <div v-if="item.note" class="muted" style="margin-top: 4px">备注：{{ item.note }}</div>
         <van-button type="primary" block icon="chart-trending-o" style="margin-top: 10px" @click="router.push(`/chart/${item.symbol}`)">看 K 线</van-button>

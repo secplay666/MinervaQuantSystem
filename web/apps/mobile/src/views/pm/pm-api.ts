@@ -90,6 +90,8 @@ export interface PmIndustry { as_of: string; c: number; code: string; high: numb
 export type PmCompany = null | { buying: boolean; days: number; notes: string[]; reducing: boolean };
 /** 大涨后股东户数大增 within the last 60 sessions (fractions). */
 export type PmHolders = null | { change: number; end_date: string; notice_date: string; run: number };
+/** B 组 见顶离场 signal within the last 20 sessions (names: signal keys, strongest first). */
+export type PmTopRisk = null | { date: string; names: string[] };
 
 export interface PmRow {
   activated_on: null | string;
@@ -104,6 +106,7 @@ export interface PmRow {
   groups: string[];
   half_entry: boolean;
   holders?: PmHolders;
+  top_risk?: PmTopRisk;
   id: number;
   industry?: null | PmIndustry;
   kind: 'etf' | 'index' | 'stock';
@@ -272,6 +275,7 @@ export interface PmSettings {
   stage_overrides: Record<string, number>;
   stage_params: Record<string, number>;
   stage_preset: string;
+  top_alert: boolean;
 }
 
 export interface PmJob {

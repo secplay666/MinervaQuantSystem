@@ -46,7 +46,7 @@ const SOURCE: Record<string, string> = { auto: '自动', manual: '手工', syste
       <span v-if="manage && row.label_source" class="muted" style="margin-right: 6px">{{ SOURCE[row.label_source] ?? '' }}</span>
       <PmTag v-if="row.phase" :color="PHASE[row.phase]?.color">{{ PHASE[row.phase]?.name ?? row.phase }}</PmTag>
       <PmTag v-if="row.quality?.grade" :color="GRADE_COLOR[row.quality.grade]">质地 {{ row.quality.grade }}</PmTag>
-      <Tags :company="row.company" :holders="row.holders" :industry="row.industry" :show-industry="manage" />
+      <Tags :company="row.company" :holders="row.holders" :industry="row.industry" :show-industry="manage" :top-risk="row.top_risk" />
     </div>
 
     <div v-if="row.stage && (manage || row.stage.label !== row.label)" class="muted" style="margin-top: 4px">

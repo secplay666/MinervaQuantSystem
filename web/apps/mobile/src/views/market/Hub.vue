@@ -23,6 +23,7 @@ const ENTRIES = [
   { icon: 'fire-o', path: '/big-money', text: '盘中大资金' },
   { icon: 'balance-list-o', path: '/options', text: '期权' },
   { icon: 'warning-o', path: '/volatility', text: '恐慌指数' },
+  { icon: 'flag-o', path: '/first-board', text: '实时首板' },
 ];
 
 function onInput() {

@@ -4,7 +4,7 @@
  * 户数大增 (大涨后股东户数大增 in the last 60 sessions) and the industry crowding tag.
  * A tap explains the tag (the PC tooltips).
  */
-import type { PmCompany, PmHolders, PmIndustry } from './pm-api';
+import type { PmCompany, PmHolders, PmIndustry, PmTopRisk } from './pm-api';
 
 import { useRouter } from 'vue-router';
 
@@ -12,7 +12,7 @@ import { showConfirmDialog, showDialog } from 'vant';
 
 import PmTag from './PmTag.vue';
 
-const props = defineProps<{ company?: PmCompany; holders?: PmHolders; industry?: null | PmIndustry; showIndustry?: boolean }>();
+const props = defineProps<{ company?: PmCompany; holders?: PmHolders; industry?: null | PmIndustry; showIndustry?: boolean; topRisk?: PmTopRisk }>();
 const router = useRouter();
 const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
 
@@ -33,6 +33,22 @@ function explainHolders() {
   });
 }
 
+const TOP_NAMES: Record<string, string> = {
+  arrow: '长箭射天', broken_board: '高位炸板', death_turnover: '死亡换手率>70%', gap_yin: '高开低走大阴·天量',
+  high_long_shadow: '高位长上影·天量', high_turnover_yin: '高位换手>25%收阴', high_volume_yin: '高位巨量阴',
+  record_volume: '天量见天价', turnover_stall: '换手>30%放量滞涨', volume_ratio_high: '量比5–10·高位',
+  volume_ratio_stall: '量比>10放量滞涨',
+};
+
+function explainTopRisk() {
+  const t = props.topRisk!;
+  showDialog({
+    message: `${t.date} 出现见顶信号：${t.names.map((k) => TOP_NAMES[k] ?? k).join('、')}。`
+      + '历史上之后 20、60 天多数跑输大盘，次日平均低开；宜减仓、不追高（样本内统计，只是提醒）。',
+    messageAlign: 'left', title: '见顶信号',
+  });
+}
+
 function explainIndustry() {
   const i = props.industry!;
   showConfirmDialog({
@@ -49,6 +65,7 @@ function explainIndustry() {
     <PmTag v-if="company.reducing" color="orange">减持</PmTag>
   </span>
   <span v-if="holders" class="pm-tap" @click.stop="explainHolders"><PmTag color="red">户数大增</PmTag></span>
+  <span v-if="topRisk" class="pm-tap" @click.stop="explainTopRisk"><PmTag color="red">见顶信号</PmTag></span>
   <span v-if="industry && (showIndustry || industry.zone === 'crowded')" class="pm-tap" @click.stop="explainIndustry">
     <PmTag :color="industry.zone === 'crowded' ? 'red' : 'default'">
       {{ industry.name }} {{ industry.c.toFixed(2) }}{{ industry.zone === 'crowded' ? ' 拥挤' : '' }}
