@@ -46,6 +46,28 @@ def rev_1m(ctx: FactorContext, rows: np.ndarray) -> np.ndarray:
     return _price_ratio(ctx, rows, 0, MONTH)
 
 
+@factor("indrel_rev_1m", "momentum", "行业相对 1 个月收益（20 日收益 − 同行业均值；短期反转）", -1, MONTH + 1,
+        candidate=True)
+def indrel_rev_1m(ctx: FactorContext, rows: np.ndarray) -> np.ndarray:
+    """Candidate (ADR-009): 1-month reversal after removing the industry's own past-month return
+    (docs/research/factor-check2-2026-12.md exp6, INDREL).  The industry mean is taken over every
+    stock with a valid return and a Shenwan L1 code (not only the universe).  The processing step
+    then neutralizes on industry and size again, which leaves the industry part unchanged."""
+    raw = _price_ratio(ctx, rows, 0, MONTH)
+    industry = ctx.research.industry[rows]
+    out = np.full(raw.shape, np.nan)
+    for i in range(raw.shape[0]):
+        r, ind = raw[i], industry[i]
+        ok = np.isfinite(r) & (ind >= 0)
+        if ok.sum() < 2:
+            continue
+        codes, inv = np.unique(ind[ok], return_inverse=True)
+        sums = np.bincount(inv, weights=r[ok])
+        counts = np.bincount(inv)
+        out[i, ok] = r[ok] - (sums / counts)[inv]
+    return out
+
+
 @factor("high_52w", "momentum", "收盘价 / 52 周最高收盘价", +1, 244)
 def high_52w(ctx: FactorContext, rows: np.ndarray) -> np.ndarray:
     peak = rolling_max_at(ctx.adj_close(), rows, 244, 180)

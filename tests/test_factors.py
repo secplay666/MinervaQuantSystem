@@ -326,3 +326,27 @@ def test_forward_returns_match_a_manual_open_to_open_calculation() -> None:
     for j in np.flatnonzero(forward.investable[k] & m.has_bar[exit_])[:5]:
         manual = (m.open[exit_, j] / 100 * m.hfq[exit_, j]) / (m.open[entry, j] / 100 * m.hfq[entry, j]) - 1
         assert forward.returns[1][k, j] == pytest.approx(manual, rel=1e-12)
+
+
+def test_indrel_rev_1m_is_a_candidate_industry_relative_reversal() -> None:
+    """ADR-009 candidate: left out of "all", listed with candidates, and the raw value is the
+    1-month return minus its industry's mean (so each industry's cross-sectional mean is 0)."""
+    from quant_system.strategy.multifactor import MultiFactorParams
+
+    assert "indrel_rev_1m" not in {s.id for s in all_factors()}
+    spec = next(s for s in all_factors(candidates=True) if s.id == "indrel_rev_1m")
+    assert spec.candidate and spec.direction == -1 and spec.family == "momentum"
+    assert "indrel_rev_1m" not in MultiFactorParams.from_payload({}).factors
+    assert "indrel_rev_1m" in MultiFactorParams.from_payload({"factors": ["indrel_rev_1m", "rev_1m"]}).factors
+
+    data = build(*synthetic_frames(5))
+    ctx = FactorContext(data)
+    rows = np.array([250, 300])
+    raw = compute(spec, ctx, rows)
+    industry = data.industry[rows]
+    assert np.isfinite(raw).mean() > 0.3
+    for i in range(len(rows)):
+        for code in np.unique(industry[i][industry[i] >= 0]):
+            cell = raw[i][(industry[i] == code) & np.isfinite(raw[i])]
+            if len(cell) > 1:
+                assert abs(cell.mean()) < 1e-9

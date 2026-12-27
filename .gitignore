@@ -33,10 +33,10 @@ artifacts/
 logs/
 
 # Research outputs (research/README.md): data files and logs stay on the server
-research/**/data/
-research/**/data_ws/
+research/**/data*/
 research/**/*.parquet
 research/**/*.log
+research/**/*_log.txt
 research/**/shots/
 
 # Scratch: temporary deploy packages and downloaded third-party material (scripts are tracked)
