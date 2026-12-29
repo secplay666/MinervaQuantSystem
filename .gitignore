@@ -42,3 +42,4 @@ research/**/shots/
 # Scratch: temporary deploy packages and downloaded third-party material (scripts are tracked)
 scratch/deploy_*/
 scratch/kronos_dl/
+scratch/fc13f/paper/
