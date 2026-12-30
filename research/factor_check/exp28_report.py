@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import glob
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -573,6 +574,9 @@ def main() -> None:
     assert int(ex20.months) < int(mb.months)
     tested = set()
     for fn in glob.glob(str(D / "exp*_summary.csv")):
+        # the inventory of this report is the one after exp28; later batches have their own reports
+        if int(re.search(r"exp(\d+)_", fn).group(1)) > 28:
+            continue
         d = pd.read_csv(fn)
         if "signal" in d.columns:
             tested |= set(d.signal.astype(str))
@@ -890,8 +894,8 @@ RIO_MB 2011-2026 {f(stale_mb.ls_mean)}（t {f(stale_mb.ls_t)}）、IC {f(stale_m
 **没做的 / 下一步**：
 
 - RIO_MB 你 12-29 已定：只记录、不进 ADR-009 候选名单（候选名单仍是 RD #3、RevenueSurprise #4）。没有做加工版重测，也没有补大市值口径。
-- 按 SignalDoc 2026.10 的 {n_pred} 个 predictor 和各批结果文件里出现过的名字统计：出现过 {n_tested} 个（其中有些是"做不了"或没有可评估月，见各组报告），剩 {n_pred - n_tested} 个——会计 {untested_by_cat['Accounting']}（第十三组报告估计其中我们数据能做的约 30 个）、分析师 {untested_by_cat['Analyst']}（第十三组已逐个核对：8 个缺数据、1 个退化、2 个构造了但没有可评估月）、Other {untested_by_cat['Other']}、价格 {untested_by_cat['Price']}、交易 {untested_by_cat['Trading']}；另外 Options {untested_by_cat['Options']}、13F {untested_by_cat['13F']}（Activism1 / Activism2）、Event {untested_by_cat['Event']}（Spinoff）做不了。交易类剩下的 3 个里，ShortInterest（融券余量 / 总股本）现在有数据源了（本批拉的 `em_margin_monthend.csv`，2013-01 起）；BidAskSpread 要日高低价，ProbInformedTrading 要从已存档的网站下载参数估计。下一批做哪簇，等你定。
-- 第十四、十五、十六组（exp26 / exp27 / exp28）都还没有 commit。
+- 按 SignalDoc 2026.10 的 {n_pred} 个 predictor 和各批结果文件里出现过的名字统计：出现过 {n_tested} 个（其中有些是"做不了"或没有可评估月，见各组报告），剩 {n_pred - n_tested} 个——会计 {untested_by_cat['Accounting']}（第十三组报告估计其中我们数据能做的约 30 个）、分析师 {untested_by_cat['Analyst']}（第十三组已逐个核对：8 个缺数据、1 个退化、2 个构造了但没有可评估月）、Other {untested_by_cat['Other']}、价格 {untested_by_cat['Price']}、交易 {untested_by_cat['Trading']}；另外 Options {untested_by_cat['Options']}、13F {untested_by_cat['13F']}（Activism1 / Activism2）、Event {untested_by_cat['Event']}（Spinoff）做不了。交易类剩下的 3 个里，ShortInterest（融券余量 / 总股本）现在有数据源了（本批拉的 `em_margin_monthend.csv`，2013-01 起）；BidAskSpread 要日高低价，ProbInformedTrading 要从已存档的网站下载参数估计。其中 6 个（ShortInterest、betaVIX、FirmAge、Herf、HerfAsset、HerfBE）已在第十七组测过（`docs/research/factor-check17-2026-12.md`，exp29）：0 个候选，累计家族 116 / 113，现在剩 91 个。下一批做哪簇，等你定。
+- 第十四、十五、十六组（exp26 / exp27 / exp28）已提交并推送（`56055d4`，12-29）。
 """
     placeholders = [("%%T_SIG%%", T_SIG), ("%%T_DATA%%", T_DATA), ("%%T_TYPES%%", T_TYPES), ("%%T_EX1%%", T_EX1),
                     ("%%T_EX1H%%", T_EX1H), ("%%T_EX2%%", T_EX2), ("%%T_EX2H%%", T_EX2H), ("%%T_RQ%%", T_RQ),

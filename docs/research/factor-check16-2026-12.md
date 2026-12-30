@@ -742,5 +742,5 @@ RIO_MB 2011-2026 1.60（t 4.59）、IC 5.24（t 5.66），结论不变。
 **没做的 / 下一步**：
 
 - RIO_MB 你 12-29 已定：只记录、不进 ADR-009 候选名单（候选名单仍是 RD #3、RevenueSurprise #4）。没有做加工版重测，也没有补大市值口径。
-- 按 SignalDoc 2026.10 的 212 个 predictor 和各批结果文件里出现过的名字统计：出现过 115 个（其中有些是"做不了"或没有可评估月，见各组报告），剩 97 个——会计 55（第十三组报告估计其中我们数据能做的约 30 个）、分析师 11（第十三组已逐个核对：8 个缺数据、1 个退化、2 个构造了但没有可评估月）、Other 12、价格 4、交易 3；另外 Options 9、13F 2（Activism1 / Activism2）、Event 1（Spinoff）做不了。交易类剩下的 3 个里，ShortInterest（融券余量 / 总股本）现在有数据源了（本批拉的 `em_margin_monthend.csv`，2013-01 起）；BidAskSpread 要日高低价，ProbInformedTrading 要从已存档的网站下载参数估计。下一批做哪簇，等你定。
-- 第十四、十五、十六组（exp26 / exp27 / exp28）都还没有 commit。
+- 按 SignalDoc 2026.10 的 212 个 predictor 和各批结果文件里出现过的名字统计：出现过 115 个（其中有些是"做不了"或没有可评估月，见各组报告），剩 97 个——会计 55（第十三组报告估计其中我们数据能做的约 30 个）、分析师 11（第十三组已逐个核对：8 个缺数据、1 个退化、2 个构造了但没有可评估月）、Other 12、价格 4、交易 3；另外 Options 9、13F 2（Activism1 / Activism2）、Event 1（Spinoff）做不了。交易类剩下的 3 个里，ShortInterest（融券余量 / 总股本）现在有数据源了（本批拉的 `em_margin_monthend.csv`，2013-01 起）；BidAskSpread 要日高低价，ProbInformedTrading 要从已存档的网站下载参数估计。其中 6 个（ShortInterest、betaVIX、FirmAge、Herf、HerfAsset、HerfBE）已在第十七组测过（`docs/research/factor-check17-2026-12.md`，exp29）：0 个候选，累计家族 116 / 113，现在剩 91 个。下一批做哪簇，等你定。
+- 第十四、十五、十六组（exp26 / exp27 / exp28）已提交并推送（`56055d4`，12-29）。
